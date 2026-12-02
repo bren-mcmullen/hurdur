@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # hurdur fork: rows for the sidebar "mrs" section.
 #
-# Lists my GitLab MRs active in the last 7 days with a plain-language status. Merged MRs stay
+# Lists my GitLab MRs and open GitHub pull requests active in the last 7 days with a
+# plain-language status. Merged MRs stay
 # until their post-merge pipeline passes, or for eight hours after merge when it fails or waits
 # on a manual job. Prints one JSON item per line (the format is described in
 # src/client/shell/fork_sections.rs). Exits non-zero on any GitLab error so herdr keeps the
@@ -127,24 +128,80 @@ merged_status() {
   esac
 }
 
+# Prints "<color>\t<icon>\t<text>" for an open GitHub pull request.
+github_status() {
+  local draft checks mergeable merge_state review
+  IFS=$'\t' read -r draft checks mergeable merge_state review < <(jq -r '[.draft, .checks, .mergeable, .merge_state, .review] | @tsv' <<<"$1")
+  if [ "$draft" = true ]; then
+    printf 'dim\t◌\tdraft\n'
+  elif [[ "$checks" =~ ^(FAILURE|ERROR)$ ]]; then
+    printf 'red\t✗\tchecks failed\n'
+  elif [[ "$checks" =~ ^(PENDING|EXPECTED)$ ]]; then
+    printf 'blue\t◐\tchecks running\n'
+  elif [ "$mergeable" = CONFLICTING ]; then
+    printf 'red\t!\tneeds rebase\n'
+  elif [ "$merge_state" = BEHIND ]; then
+    printf 'yellow\t○\tbehind base branch\n'
+  elif [ "$review" = CHANGES_REQUESTED ]; then
+    printf 'yellow\t○\tchanges requested\n'
+  elif [ "$review" = REVIEW_REQUIRED ]; then
+    printf 'yellow\t○\tneeds approval\n'
+  elif [ "$merge_state" = BLOCKED ]; then
+    printf 'yellow\t○\tblocked\n'
+  elif [[ "$merge_state" =~ ^(CLEAN|HAS_HOOKS|UNSTABLE)$ ]]; then
+    printf 'green\t✓\tready to merge\n'
+  else
+    printf 'dim\t·\t%s\n' "$(tr '[:upper:]_' '[:lower:] ' <<<"$merge_state")"
+  fi
+}
+
 open=$(api "merge_requests?scope=created_by_me&state=opened&updated_after=$since&order_by=updated_at&per_page=50")
 merged=$(api "merge_requests?scope=created_by_me&state=merged&updated_after=$since&order_by=updated_at&per_page=50")
+github=$(gh api graphql --jq '.data.search.nodes' -f q="is:pr is:open author:@me archived:false updated:>=${since%%T*}" -f query='
+  query($q: String!) {
+    search(query: $q, type: ISSUE, first: 50) {
+      nodes {
+        ... on PullRequest {
+          number title url updatedAt isDraft mergeable mergeStateStatus reviewDecision
+          repository { name }
+          commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+        }
+      }
+    }
+  }')
 
-candidates=$(jq -nc --argjson open "$open" --argjson merged "$merged" '
-  [$open[], $merged[]]
-  | sort_by(.updated_at) | reverse | .[]
-  | {
-      key: "\(.project_id):\(.iid)",
-      pid: .project_id,
-      iid: .iid,
-      state,
-      title,
-      url: .web_url,
-      project: (.references.full | split("!")[0] | split("/") | last),
-      sha: (.merge_commit_sha // .squash_commit_sha // .sha // ""),
-      target: .target_branch,
-      merged_at: ((.merged_at // "1970-01-01T00:00:00Z") | sub("\\.[0-9]+"; "") | fromdateiso8601)
-    }')
+candidates=$(jq -nc --argjson open "$open" --argjson merged "$merged" --argjson github "$github" '
+  [($open[], $merged[]
+     | {
+         updated_at,
+         key: "\(.project_id):\(.iid)",
+         pid: .project_id,
+         iid: .iid,
+         state,
+         title,
+         url: .web_url,
+         project: (.references.full | split("!")[0] | split("/") | last),
+         ref: "!\(.iid)",
+         sha: (.merge_commit_sha // .squash_commit_sha // .sha // ""),
+         target: .target_branch,
+         merged_at: ((.merged_at // "1970-01-01T00:00:00Z") | sub("\\.[0-9]+"; "") | fromdateiso8601)
+       }),
+   ($github[]
+     | {
+         updated_at: .updatedAt,
+         key: .url,
+         state: "github",
+         title,
+         url,
+         project: .repository.name,
+         ref: "#\(.number)",
+         draft: .isDraft,
+         checks: (.commits.nodes[0].commit.statusCheckRollup.state // "NONE"),
+         mergeable: (.mergeable // "UNKNOWN"),
+         merge_state: (.mergeStateStatus // "UNKNOWN"),
+         review: (.reviewDecision // "NONE")
+       })]
+  | sort_by(.updated_at) | reverse | .[]')
 
 shown=0
 checked=0
@@ -154,18 +211,22 @@ while IFS= read -r mr; do
   key=$(jq -r .key <<<"$mr")
   grep -qxF "$key" "$done_file" && continue
   checked=$((checked + 1))
-  IFS=$'\t' read -r pid iid state sha target merged_at < <(jq -r '[.pid, .iid, .state, .sha, .target, .merged_at] | @tsv' <<<"$mr")
-  if [ "$state" = merged ]; then
-    status=$(merged_status "$pid" "$iid" "$sha" "$target" "$merged_at")
+  if [ "$(jq -r .state <<<"$mr")" = github ]; then
+    status=$(github_status "$mr")
   else
-    status=$(open_status "$pid" "$iid")
+    IFS=$'\t' read -r pid iid state sha target merged_at < <(jq -r '[.pid, .iid, .state, .sha, .target, .merged_at] | @tsv' <<<"$mr")
+    if [ "$state" = merged ]; then
+      status=$(merged_status "$pid" "$iid" "$sha" "$target" "$merged_at")
+    else
+      status=$(open_status "$pid" "$iid")
+    fi
   fi
   [ -n "$status" ] || continue
   IFS=$'\t' read -r color icon text <<<"$status"
   jq -nc --argjson mr "$mr" --arg color "$color" --arg status "  $icon $text" '{
     url: $mr.url,
     lines: [
-      [{text: " \($mr.project) !\($mr.iid) ", color: "dim"}, {text: $mr.title, color: "text"}],
+      [{text: " \($mr.project) \($mr.ref) ", color: "dim"}, {text: $mr.title, color: "text"}],
       [{text: $status, color: $color}]
     ]
   }'

@@ -3,7 +3,8 @@
 #
 # Lists the claude.ai artifacts most recently published or edited from any Claude Code session
 # in the last 7 days, newest first. Database writes (ArtifactData) count as edits, and artifacts
-# deleted from a Claude Code session are left out. Prints one
+# deleted from a Claude Code session are left out. ChatGPT Sites that Codex touched in that time
+# are listed too, in green. Prints one
 # JSON item per line (the format is described in src/client/shell/fork_sections.rs). Each
 # transcript's publishes and writes are cached by size and mtime, so a run only re-reads
 # transcripts that changed.
@@ -62,6 +63,28 @@ while IFS= read -r -d '' transcript; do
   caches+=("$cache")
 done < <(find "$projects" -type f -name '*.jsonl' -mtime -7 -print0)
 
+# Codex calls the Sites tools from scripts it writes, so their results have no fixed shape. A
+# site address in any tool output counts as activity on that site, titled by its slug.
+codex="${CODEX_HOME:-$HOME/.codex}"
+while IFS= read -r -d '' rollout; do
+  key=$(printf '%s' "$rollout" | shasum | cut -c1-20)
+  cache="$cache_dir/$key.tsv"
+  stamp="codex-v1-$(file_stamp "$rollout")"
+  if [ ! -f "$cache" ] || [ "$(cat "$cache.stamp" 2>/dev/null)" != "$stamp" ]; then
+    { grep -F '.chatgpt.site' "$rollout" || true; } \
+      | jq -r 'select(.payload.type? == "function_call_output"
+                      or .payload.type? == "custom_tool_call_output")
+               | .timestamp as $timestamp
+               | .payload.output | tostring
+               | [scan("https://[a-z0-9-]+\\.[a-z0-9-]+\\.chatgpt\\.site")] | unique[]
+               | [$timestamp, ., (ltrimstr("https://") | split(".")[0])]
+               | @tsv' 2>/dev/null >"$cache.tmp" || true
+    mv "$cache.tmp" "$cache"
+    printf '%s' "$stamp" >"$cache.stamp"
+  fi
+  caches+=("$cache")
+done < <(find "$codex/sessions" "$codex/archived_sessions" -type f -name '*.jsonl' -mtime -7 -print0 2>/dev/null)
+
 [ "${#caches[@]}" -gt 0 ] || exit 0
 
 rows=$(cat "${caches[@]}" | sort -r)
@@ -98,6 +121,6 @@ done < <(awk -F '\t' -v limit="$limit" '
           url: $url,
           lines: [[
             {text: ((("    " + $ago) | .[-4:]) + " "), color: "dim"},
-            {text: $title, color: "blue"}
+            {text: $title, color: (if ($url | test("\\.chatgpt\\.site$")) then "green" else "blue" end)}
           ]]
         }'

@@ -18,6 +18,7 @@ mod endpoint_sidebar;
 mod endpoints;
 pub(super) use endpoints::*;
 mod fork_sections;
+mod fork_toast;
 mod global_menu;
 mod graphics;
 mod input;

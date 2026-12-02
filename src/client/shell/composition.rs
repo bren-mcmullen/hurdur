@@ -511,14 +511,18 @@ impl ClientShellState {
                 };
             } else if let Some(notification) = self.visible_notification.as_ref() {
                 self.hits.notification_toast = if layout.mobile_header.is_empty() {
-                    notifications::render_visible_notification(
-                        &mut composed,
-                        Rect::new(0, 0, cols, rows),
-                        notification,
-                        self.config.toast_position,
-                        u16::from(has_config_diagnostic) + lifecycle_offset,
-                        &self.config.palette,
-                    )
+                    // hurdur fork: agent notifications get a larger centred card.
+                    self.render_fork_toast(&mut composed, Rect::new(0, 0, cols, rows), notification)
+                        .unwrap_or_else(|| {
+                            notifications::render_visible_notification(
+                                &mut composed,
+                                Rect::new(0, 0, cols, rows),
+                                notification,
+                                self.config.toast_position,
+                                u16::from(has_config_diagnostic) + lifecycle_offset,
+                                &self.config.palette,
+                            )
+                        })
                 } else {
                     notifications::render_mobile_notification_banner(
                         &mut composed,

@@ -78,7 +78,17 @@ impl ClientShellState {
             dragged_workspace_id: None,
             workspace_drop_indicator_row: None,
         };
-        if let Some(snapshot) = local_snapshot {
+        let sidebar_toggle_in_tabs = self.sidebar_collapsed
+            && self.config.sidebar_toggle_in_tab_bar()
+            && !layout.tab_bar.is_empty();
+        if sidebar_toggle_in_tabs {
+            render::render_tab_sidebar_toggle(
+                &mut buffer,
+                layout.tab_bar,
+                &self.config.palette,
+                &mut self.hits,
+            );
+        } else if let Some(snapshot) = local_snapshot {
             render::render_sidebar(
                 &mut buffer,
                 sidebar,
@@ -110,7 +120,7 @@ impl ClientShellState {
                 self.active_endpoint_label()
             )
         });
-        let message_area = if layout.sidebar.width > 0 {
+        let message_area = if sidebar_toggle_in_tabs || layout.sidebar.width > 0 {
             layout.pane_surface
         } else {
             Rect::new(0, 0, cols, 1)
@@ -125,9 +135,14 @@ impl ClientShellState {
                 Style::default().fg(self.config.palette.overlay0),
             );
         }
+        self.fork_grid.render(&self.config, &mut buffer, cols, rows);
         render::render_mode_bar(
             &mut buffer,
-            Rect::new(0, 0, cols, rows),
+            if sidebar_toggle_in_tabs {
+                layout.pane_surface
+            } else {
+                Rect::new(0, 0, cols, rows)
+            },
             self.mode,
             None,
             self.endpoint_error.as_deref(),
@@ -310,6 +325,7 @@ impl ClientShellState {
         let mode_bar_area = if layout.mobile_header.is_empty()
             && self.config.tab_bar_position == TabBarPositionConfig::Bottom
             && !layout.tab_bar.is_empty()
+            && !(self.sidebar_collapsed && self.config.sidebar_toggle_in_tab_bar())
         {
             layout.tab_bar
         } else {
@@ -338,6 +354,7 @@ impl ClientShellState {
             self.hits.tab_scroll_left = Rect::default();
             self.hits.tab_scroll_right = Rect::default();
         }
+        self.fork_grid.render(&self.config, &mut buffer, cols, rows);
         let mut frame = FrameData::from_ratatui_buffer_with_hyperlinks(&buffer, None, &[]);
         let mode_bar_cells = mode_bar.map(|bar| {
             let start = usize::from(bar.y) * usize::from(frame.width) + usize::from(bar.x);

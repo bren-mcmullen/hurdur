@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 # hurdur fork: rows for the sidebar "mrs" section.
 #
-# Lists my GitLab MRs and open GitHub pull requests active in the last 7 days with a
-# plain-language status. Merged MRs stay
-# until their post-merge pipeline passes, or for eight hours after merge when it fails or waits
-# on a manual job. Prints one JSON item per line (the format is described in
-# src/client/shell/fork_sections.rs). Exits non-zero on any GitLab error so herdr keeps the
-# previous rows.
+# Lists my GitLab MRs and open GitHub pull requests active in the last 7 days.
+# Merged MRs stay until their post-merge pipeline passes, or for eight hours after
+# merge when it fails or waits on a manual job. Prints one JSON item per line
+# (see src/client/shell/fork_sections.rs). GitLab API errors keep the previous
+# rows. GitHub API errors publish only GitLab rows.
 set -euo pipefail
 
 limit="${MRS_LIMIT:-8}"
@@ -148,7 +147,9 @@ github_status() {
     printf 'yellow\t○\tneeds approval\n'
   elif [ "$merge_state" = BLOCKED ]; then
     printf 'yellow\t○\tblocked\n'
-  elif [[ "$merge_state" =~ ^(CLEAN|HAS_HOOKS|UNSTABLE)$ ]]; then
+  elif [ "$merge_state" = UNSTABLE ]; then
+    printf 'yellow\t○\tchecks not passing\n'
+  elif [[ "$merge_state" =~ ^(CLEAN|HAS_HOOKS)$ ]]; then
     printf 'green\t✓\tready to merge\n'
   else
     printf 'dim\t·\t%s\n' "$(tr '[:upper:]_' '[:lower:] ' <<<"$merge_state")"
@@ -157,7 +158,7 @@ github_status() {
 
 open=$(api "merge_requests?scope=created_by_me&state=opened&updated_after=$since&order_by=updated_at&per_page=50")
 merged=$(api "merge_requests?scope=created_by_me&state=merged&updated_after=$since&order_by=updated_at&per_page=50")
-github=$(gh api graphql --jq '.data.search.nodes' -f q="is:pr is:open author:@me archived:false updated:>=${since%%T*}" -f query='
+github=$(gh api graphql --jq '.data.search.nodes // []' -f q="is:pr is:open author:@me archived:false updated:>=${since%%T*}" -f query='
   query($q: String!) {
     search(query: $q, type: ISSUE, first: 50) {
       nodes {
@@ -168,7 +169,7 @@ github=$(gh api graphql --jq '.data.search.nodes' -f q="is:pr is:open author:@me
         }
       }
     }
-  }')
+  }' 2>/dev/null) || github='[]'
 
 candidates=$(jq -nc --argjson open "$open" --argjson merged "$merged" --argjson github "$github" '
   [($open[], $merged[]
@@ -201,7 +202,7 @@ candidates=$(jq -nc --argjson open "$open" --argjson merged "$merged" --argjson 
          merge_state: (.mergeStateStatus // "UNKNOWN"),
          review: (.reviewDecision // "NONE")
        })]
-  | sort_by(.updated_at) | reverse | .[]')
+  | sort_by(.updated_at | rtrimstr("Z")) | reverse | .[]')
 
 shown=0
 checked=0

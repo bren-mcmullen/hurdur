@@ -532,6 +532,41 @@ fn state_with_scrollable_agents() -> (ClientShellState, ClientEndpointId) {
 /// Checks that the visible toggle wins overlapping scrollbar clicks and can reopen
 /// the sidebar, for both endpoint layouts and both ends of the overflowing list.
 #[test]
+fn collapsed_sidebar_leaves_only_a_restore_button_before_the_tabs() {
+    for saved_machine in [false, true] {
+        let (mut state, _) = state_with_scrollable_agents();
+        if !saved_machine {
+            state.set_endpoint_catalog(&[]);
+        }
+        state.config.hide_tab_bar_when_single_tab = true;
+        let expanded = state.surface_size(100, 28);
+        state.sidebar_collapsed = true;
+        state.config.preferences.sidebar_rail = Some(true);
+        let frame = state.compose(100, 28).expect("sidebar toggle");
+        assert!(state.layout(100, 28).sidebar.is_empty());
+        assert!(state.hits.workspaces.is_empty());
+        assert!(state.hits.agents.is_empty());
+        assert!(state.hits.endpoint_agents.is_empty());
+        assert!(state.hits.machines.is_empty());
+        let buffer = frame.to_ratatui_buffer().expect("tab bar buffer");
+        assert_eq!(state.hits.sidebar_toggle, Rect::new(0, 0, 2, 1));
+        assert_eq!(buffer[(0, 0)].symbol(), "»");
+        assert_eq!(state.hits.tabs[0].0.x, 2);
+
+        let outcome = state.handle_raw_events(vec![RawInputEvent::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: 0,
+            row: 0,
+            modifiers: KeyModifiers::NONE,
+        })]);
+        assert!(!state.sidebar_collapsed);
+        assert!(outcome.repaint && outcome.resize);
+        assert_eq!(state.surface_size(100, 28), expanded);
+        assert_eq!(state.config.preferences.sidebar_rail, Some(true));
+    }
+}
+
+#[test]
 fn sidebar_toggle_remains_clickable_with_overflowing_agents() {
     for saved_machine in [false, true] {
         for scroll_to_bottom in [false, true] {

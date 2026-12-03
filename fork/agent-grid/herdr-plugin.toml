@@ -1,0 +1,56 @@
+id = "herdr-agent-grid"
+name = "Herdr Agent Grid"
+version = "2.1.0"
+min_herdr_version = "0.9.0"
+description = "Your agents. One command center. Live status, tools, messages and API cost."
+platforms = ["linux", "macos", "windows"]
+
+# Herdr resolves "./" programs against the plugin root on every platform
+# (Windows appends .exe), so actions and panes run the native binary directly.
+[[build]]
+platforms = ["linux", "macos"]
+command = ["sh", "install.sh", "--prepare-only"]
+
+[[build]]
+platforms = ["windows"]
+command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "install.ps1", "--prepare-only"]
+
+[[actions]]
+id = "open"
+title = "Open agent grid"
+description = "See every current agent's status and metrics, and jump to its terminal"
+contexts = ["global"]
+command = ["./bin/herdr-agent-grid", "open"]
+
+[[actions]]
+id = "panel"
+title = "Toggle Agent Grid panel"
+description = "Open or close the Agent Grid split"
+contexts = ["global"]
+command = ["./bin/herdr-agent-grid", "panel", "toggle"]
+
+[[startup]]
+command = ["./bin/herdr-agent-grid", "startup"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["./bin/herdr-agent-grid", "record-completion"]
+
+# Let the manifest select popup: some Herdr builds support it in the server
+# and manifest, but do not expose it in the CLI --placement enum.
+[[panes]]
+id = "grid"
+title = "Agent Grid"
+description = "Compact status cards with live session metrics"
+placement = "popup"
+width = "100%"
+height = "100%"
+command = ["./bin/herdr-agent-grid"]
+
+# A grid that stays open beside another pane.
+[[panes]]
+id = "panel"
+title = "Agent Grid Panel"
+description = "Agent grid that stays open after jumping to an agent"
+placement = "split"
+command = ["./bin/herdr-agent-grid", "--stay"]

@@ -1,0 +1,429 @@
+use crate::{
+    integrations::valid_url,
+    model::{Rect, clip, width},
+    platform,
+    view::Draw,
+};
+use ratatui::style::{Modifier, Style};
+use serde::Deserialize;
+use std::{
+    collections::HashMap,
+    env,
+    fs::File,
+    io::Read,
+    path::{Path, PathBuf},
+};
+
+const GROUPS: [(&str, &str); 2] = [("Artifacts", "artifacts.jsonl"), ("MRs", "mrs.jsonl")];
+const MAX_CARDS: usize = 5;
+const MAX_BYTES: u64 = 256 * 1024;
+const MIN_BOX_WIDTH: usize = 20;
+const MIN_PREVIEW_ROWS: usize = 3;
+const MIN_AGENT_HEIGHT: usize = 12;
+
+#[derive(Clone, Default, PartialEq)]
+pub struct Sidebar([Vec<Card>; 2]);
+
+#[derive(Clone, Deserialize, PartialEq)]
+struct Card {
+    url: Option<String>,
+    lines: Vec<Vec<Span>>,
+}
+
+#[derive(Clone, Deserialize, PartialEq)]
+struct Span {
+    text: String,
+    color: Option<String>,
+    #[serde(default)]
+    bold: bool,
+}
+
+pub fn cache_dir() -> PathBuf {
+    env::var_os("XDG_STATE_HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| platform::home().join(".local/state"))
+        .join("hurdur-sidebar/grid")
+}
+
+impl Sidebar {
+    pub fn reload(&mut self, dir: &Path) -> bool {
+        let mut changed = false;
+        for ((_, filename), cards) in GROUPS.iter().zip(&mut self.0) {
+            if let Some(new) = read_cards(&dir.join(filename))
+                && new != *cards
+            {
+                *cards = new;
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    pub fn fits_artifacts(&self, width: usize, height: usize) -> bool {
+        let artifacts = &self.0[0];
+        !artifacts.is_empty()
+            && width >= MIN_BOX_WIDTH
+            && height >= artifacts.len().min(MIN_PREVIEW_ROWS) + 2
+    }
+
+    pub fn layout(&self, width: usize, height: usize) -> Regions {
+        let wanted = self.0[1].len();
+        let rows = wanted.min(height.saturating_sub(MIN_AGENT_HEIGHT + 2));
+        if rows == 0 || rows < wanted.min(MIN_PREVIEW_ROWS) || width < MIN_BOX_WIDTH {
+            return Regions {
+                agent_height: height,
+                mrs: None,
+            };
+        }
+        let list_height = rows + 2;
+        let agent_height = height - list_height;
+        Regions {
+            agent_height,
+            mrs: Some(Rect {
+                x: 0,
+                y: agent_height - 2,
+                width,
+                height: list_height,
+            }),
+        }
+    }
+}
+
+fn read_cards(path: &Path) -> Option<Vec<Card>> {
+    let file = File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.take(MAX_BYTES + 1).read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > MAX_BYTES {
+        return None;
+    }
+    let text = std::str::from_utf8(&bytes).ok()?;
+    let cards = text
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Card>(line).ok())
+        .filter(|card| !card.lines.is_empty())
+        .take(MAX_CARDS)
+        .collect::<Vec<_>>();
+    (!cards.is_empty() || text.trim().is_empty()).then_some(cards)
+}
+
+pub struct Regions {
+    pub agent_height: usize,
+    mrs: Option<Rect>,
+}
+
+#[derive(Default)]
+pub struct CardView {
+    cards: Vec<(Rect, String)>,
+}
+
+impl CardView {
+    pub fn draw(
+        &mut self,
+        sidebar: &Sidebar,
+        regions: &Regions,
+        artifacts: Option<Rect>,
+        artifacts_selected: bool,
+        frame: &mut Vec<Draw>,
+    ) {
+        self.cards.clear();
+        for (index, (region, cards)) in [artifacts, regions.mrs]
+            .into_iter()
+            .zip(&sidebar.0)
+            .enumerate()
+        {
+            let Some(area) = region else {
+                continue;
+            };
+            let border_style = if index == 0 && artifacts_selected {
+                "accent"
+            } else {
+                "border"
+            };
+            let border = "─".repeat(area.width - 2);
+            put(frame, area.x, area.y, format!("╭{border}╮"), border_style);
+            put(
+                frame,
+                area.x,
+                area.y + area.height - 1,
+                format!("╰{border}╯"),
+                border_style,
+            );
+            put(
+                frame,
+                area.x + 2,
+                area.y,
+                format!(" {} ", GROUPS[index].0),
+                "brand",
+            );
+            let mut entries = cards.iter();
+            for row in area.y + 1..area.y + area.height - 1 {
+                put(frame, area.x, row, "│", border_style);
+                put(frame, area.x + area.width - 1, row, "│", border_style);
+                if let Some(card) = entries.next() {
+                    draw_row(frame, area.x + 1, row, area.width - 2, card);
+                    if let Some(url) = card.url.as_deref().filter(|url| valid_url(url)) {
+                        self.cards.push((
+                            Rect {
+                                x: area.x + 1,
+                                y: row,
+                                width: area.width - 2,
+                                height: 1,
+                            },
+                            url.to_owned(),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn link_at(&self, x: usize, y: usize) -> Option<&str> {
+        self.cards
+            .iter()
+            .find(|(rect, _)| contains(*rect, x, y))
+            .map(|(_, url)| url.as_str())
+    }
+}
+
+fn contains(rect: Rect, x: usize, y: usize) -> bool {
+    (rect.x..rect.x + rect.width).contains(&x) && (rect.y..rect.y + rect.height).contains(&y)
+}
+
+fn put(
+    frame: &mut Vec<Draw>,
+    x: usize,
+    y: usize,
+    text: impl Into<String>,
+    style: impl Into<String>,
+) {
+    frame.push(Draw {
+        x,
+        y,
+        text: text.into(),
+        style: style.into(),
+    });
+}
+
+fn draw_row(frame: &mut Vec<Draw>, x: usize, y: usize, available: usize, card: &Card) {
+    let secondary = card.lines.get(1).map(Vec::as_slice).unwrap_or_default();
+    let status_width = secondary
+        .iter()
+        .enumerate()
+        .map(|(i, span)| {
+            width(if i == 0 {
+                span.text.trim_start()
+            } else {
+                &span.text
+            })
+        })
+        .sum::<usize>()
+        .min(available / 2);
+    let title_width = available.saturating_sub(status_width + usize::from(status_width > 0));
+    draw_spans(frame, x, y, title_width, &card.lines[0], false);
+    if status_width > 0 {
+        draw_spans(
+            frame,
+            x + available - status_width,
+            y,
+            status_width,
+            secondary,
+            true,
+        );
+    }
+}
+
+fn draw_spans(frame: &mut Vec<Draw>, x: usize, y: usize, limit: usize, spans: &[Span], trim: bool) {
+    let mut offset = 0;
+    for span in spans {
+        let remaining = limit.saturating_sub(offset);
+        if remaining == 0 {
+            break;
+        }
+        let raw = if trim && offset == 0 {
+            span.text.trim_start()
+        } else {
+            &span.text
+        };
+        let text = clip(raw, remaining, true);
+        let color = span
+            .color
+            .as_deref()
+            .and_then(|c| COLORS.iter().find(|(name, _)| *name == c))
+            .map_or("text", |(name, _)| *name);
+        let suffix = if span.bold { ":bold" } else { "" };
+        let cells = width(&text);
+        put(
+            frame,
+            x + offset,
+            y,
+            text,
+            format!("sidebar:{color}{suffix}"),
+        );
+        offset += cells;
+    }
+}
+
+const COLORS: [(&str, &str); 11] = [
+    ("text", "normal"),
+    ("subtext", "settled"),
+    ("dim", "muted"),
+    ("accent", "accent"),
+    ("red", "failed"),
+    ("green", "done"),
+    ("yellow", "blocked"),
+    ("blue", "tool:read"),
+    ("mauve", "brand"),
+    ("teal", "writing"),
+    ("peach", "working"),
+];
+
+pub fn styles(styles: &mut HashMap<String, Style>) {
+    for (name, base) in COLORS {
+        let style = styles[base];
+        styles.insert(format!("sidebar:{name}"), style);
+        styles.insert(
+            format!("sidebar:{name}:bold"),
+            style.add_modifier(Modifier::BOLD),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn artifact_card_and_full_width_mr_list_keep_the_latest_rows() {
+        let long_title = "MR 1 · Show the full title when the grid is wide enough";
+        let sidebar = Sidebar(GROUPS.map(|(group, _)| {
+            (1..=5)
+                .map(|number| Card {
+                    url: Some(format!("https://example.test/{group}/{number}")),
+                    lines: vec![vec![Span {
+                        text: if group == "MRs" && number == 1 {
+                            long_title.to_owned()
+                        } else {
+                            format!("{group} {number}")
+                        },
+                        color: Some("green".into()),
+                        bold: false,
+                    }]],
+                })
+                .collect()
+        }));
+        let mut view = CardView::default();
+        for height in 17..=19 {
+            let regions = sidebar.layout(61, height);
+            let count = height - 14;
+            assert_eq!(regions.agent_height, 12);
+            assert_eq!(regions.mrs.expect("MRs area").width, 61);
+            let mut frame = Vec::new();
+            let artifact = Rect {
+                x: 20,
+                y: 2,
+                width: 30,
+                height: count + 2,
+            };
+            view.draw(&sidebar, &regions, Some(artifact), false, &mut frame);
+            assert_eq!(
+                view.link_at(22, 3),
+                Some("https://example.test/Artifacts/1")
+            );
+            assert_eq!(view.link_at(59, 11), Some("https://example.test/MRs/1"));
+            assert_eq!(
+                view.link_at(22, 2 + count),
+                Some(format!("https://example.test/Artifacts/{count}").as_str())
+            );
+            assert!(view.link_at(59, 11 + count).is_none());
+            assert!(view.link_at(60, 11).is_none());
+            assert!(frame.iter().any(|draw| draw.style == "sidebar:green"));
+            assert!(frame.iter().any(|draw| draw.text == long_title));
+        }
+        let mut frame = Vec::new();
+        view.draw(&sidebar, &sidebar.layout(25, 22), None, false, &mut frame);
+        assert!(!frame.iter().any(|draw| draw.text == long_title));
+        assert!(
+            frame
+                .iter()
+                .any(|draw| draw.text.starts_with("MR 1") && draw.text.ends_with('…'))
+        );
+    }
+
+    #[test]
+    fn artifacts_take_the_last_agent_card_slot_and_are_reachable_on_the_next_page() {
+        use crate::{
+            model::{Agent, State},
+            view::View,
+        };
+
+        let sidebar = Sidebar([
+            vec![Card {
+                url: None,
+                lines: vec![vec![Span {
+                    text: "Artifact".into(),
+                    color: None,
+                    bold: false,
+                }]],
+            }],
+            Vec::new(),
+        ]);
+        let state = State {
+            agents: (1..=2)
+                .map(|number| Agent {
+                    pane_id: format!("p{number}"),
+                    ..Agent::default()
+                })
+                .collect(),
+            sidebar: std::sync::Arc::new(sidebar),
+            ..State::default()
+        };
+
+        let mut wide = View::new(false);
+        wide.arrange(&state, 160, 38);
+        let last_slot = wide.geometry.rects[2];
+        assert_eq!(wide.visible, [0, 1]);
+        let artifact = wide.artifacts_area.expect("artifact card");
+        assert_eq!(
+            (artifact.x, artifact.y),
+            (last_slot.x, last_slot.y + wide.top)
+        );
+        assert_eq!(
+            (artifact.width, artifact.height),
+            (last_slot.width, last_slot.height)
+        );
+
+        let mut narrow = View::new(false);
+        narrow.arrange(&state, 36, 14);
+        assert_eq!(narrow.visible, [0]);
+        assert!(narrow.artifacts_area.is_none());
+        narrow.move_by(&state, 3, false);
+        narrow.arrange(&state, 36, 14);
+        assert!(narrow.visible.is_empty());
+        assert!(narrow.artifacts_area.is_some());
+        assert!(narrow.artifacts_selected);
+        narrow.move_by(&state, -1, false);
+        narrow.arrange(&state, 36, 14);
+        assert_eq!(narrow.selected, "p2");
+        assert!(narrow.artifacts_area.is_none());
+    }
+
+    #[test]
+    fn invalid_cache_keeps_last_rows_and_empty_cache_clears_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mrs.jsonl");
+        let mut data = Sidebar::default();
+        std::fs::write(
+            &path,
+            r#"{"url":"https://example.test/1","lines":[[{"text":"MR 1"}]]}"#,
+        )
+        .unwrap();
+        assert!(data.reload(dir.path()));
+        std::fs::write(&path, "invalid").unwrap();
+        assert!(!data.reload(dir.path()));
+        assert_eq!(data.0[1].len(), 1);
+        std::fs::write(&path, "\n").unwrap();
+        assert!(data.reload(dir.path()));
+        assert!(data.0[1].is_empty());
+    }
+}

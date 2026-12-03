@@ -792,6 +792,60 @@ fn agent_sidebar_honors_priority_symbols_tokens_and_stable_hits() {
 }
 
 #[test]
+fn sidebar_tab_number_and_alt_shortcut_follow_the_current_tab_order() {
+    let mut projected = snapshot();
+    let mut shell = projected.tabs[0].clone();
+    shell.tab_id = "tab_shell".into();
+    shell.number = 18;
+    shell.focused = false;
+    projected.tabs.push(shell);
+    projected.agents.push(ClientShellAgent {
+        pane_id: "pane_1".into(),
+        workspace_id: "ws_1".into(),
+        tab_id: "tab_1".into(),
+        name: Some("oncall".into()),
+        display_agent: None,
+        agent: Some("codex".into()),
+        title: None,
+        terminal_title: None,
+        terminal_title_stripped: None,
+        agent_status: AgentStatus::Idle,
+        state_change_seq: 0,
+        state_labels: Vec::new(),
+        tokens: vec![("idx".into(), "9".into())],
+        focused: true,
+    });
+    let mut config = Config::default();
+    config.keys.switch_tab =
+        crate::config::BindingConfig::Many(vec!["prefix+1..9".into(), "alt+1..9".into()]);
+    config.ui.sidebar.agents.rows = vec![vec![crate::config::AgentSidebarToken::Custom(
+        "tab_position".into(),
+    )]];
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
+
+    for (badge, first_tab_id) in [("01", "tab_1"), ("02", "tab_shell")] {
+        let row = super::super::agent_sidebar::agent_row(&projected, "pane_1", &state.config, None)
+            .expect("agent sidebar row");
+        assert_eq!(
+            row.rows[0][0].kind,
+            crate::ui::ResolvedTokenKind::Custom(badge.into())
+        );
+        state.set_snapshot(Box::new(projected.clone()));
+        let input = state.handle_input_bytes(b"\x1b1");
+        assert!(matches!(
+            &input.actions[..],
+            [ClientShellAction::Endpoint { request, .. }]
+                if matches!(
+                    &request.method,
+                    crate::api::schema::Method::TabFocus(target) if target.tab_id == first_tab_id
+                )
+        ));
+        projected.tabs.swap(0, 1);
+        projected.revision += 1;
+    }
+}
+
+#[test]
 fn muted_agent_sidebar_rows_do_not_stack_terminal_faint() {
     let mut projected = snapshot();
     projected.tabs[0].label = "second".into();

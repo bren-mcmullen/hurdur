@@ -1,8 +1,6 @@
 //! hurdur fork: agent notifications as a larger card centred on the screen.
 //!
-//! The card leads with the agent's `idx` pane token, the number its focus_agent hotkey uses, and
-//! names the workspace and tab. Notifications for panes missing from the snapshot keep herdr's
-//! own card.
+//! The card shows the agent's current tab position, workspace, and tab name.
 
 use super::*;
 use ratatui::{
@@ -40,36 +38,26 @@ impl ClientShellState {
     }
 }
 
-/// The agent's hotkey number, if it has one, and "workspace · tab".
-fn agent_details<'a>(
-    snapshot: &'a ClientShellSnapshot,
-    pane_id: &str,
-) -> Option<(Option<&'a str>, String)> {
+fn agent_details(snapshot: &ClientShellSnapshot, pane_id: &str) -> Option<(Option<usize>, String)> {
     let agent = snapshot
         .agents
         .iter()
         .find(|agent| agent.pane_id == pane_id)?;
-    let number = agent
-        .tokens
-        .iter()
-        .find(|(name, _)| name == "idx")
-        .map(|(_, value)| value.as_str());
     let workspace = snapshot
         .workspaces
         .iter()
         .find(|workspace| workspace.workspace_id == agent.workspace_id)?;
     let mut place = workspace.label.clone();
-    let tabs = snapshot
-        .tabs
-        .iter()
-        .filter(|tab| tab.workspace_id == agent.workspace_id)
-        .count();
-    if tabs > 1 {
-        if let Some(tab) = snapshot.tabs.iter().find(|tab| tab.tab_id == agent.tab_id) {
-            place.push_str(" · ");
-            place.push_str(&tab.label);
-        }
-    }
+    let mut tabs = super::render::workspace_tabs(snapshot, Some(&agent.workspace_id)).enumerate();
+    let number = tabs
+        .find(|(_, tab)| tab.tab_id == agent.tab_id)
+        .map(|(index, tab)| {
+            if index > 0 || tabs.next().is_some() {
+                place.push_str(" · ");
+                place.push_str(&tab.label);
+            }
+            index + 1
+        });
     Some((number, place))
 }
 
@@ -77,7 +65,7 @@ fn render_card(
     buffer: &mut Buffer,
     area: Rect,
     notification: &ClientVisibleNotification,
-    number: Option<&str>,
+    number: Option<usize>,
     place: &str,
     palette: &Palette,
 ) -> Rect {
@@ -93,7 +81,7 @@ fn render_card(
     };
     let lead = match number {
         Some(number) => Span::styled(
-            format!(" {number} "),
+            format!(" {number:02} "),
             Style::default()
                 .fg(palette.panel_bg)
                 .bg(accent)
@@ -179,18 +167,34 @@ mod tests {
     }
 
     #[test]
-    fn agent_details_use_the_idx_token_and_tab_only_when_there_are_several() {
+    fn agent_details_use_tab_position_and_tab_name_when_there_are_several() {
         let one_tab = snapshot_with_agent(vec![("idx".into(), "3".into())], 1);
         assert_eq!(
             agent_details(&one_tab, "pane_1"),
-            Some((Some("3"), "es-infra".to_owned()))
+            Some((Some(1), "es-infra".to_owned()))
         );
         let two_tabs = snapshot_with_agent(Vec::new(), 2);
         assert_eq!(
             agent_details(&two_tabs, "pane_1"),
-            Some((None, "es-infra · plan".to_owned()))
+            Some((Some(1), "es-infra · plan".to_owned()))
         );
         assert_eq!(agent_details(&two_tabs, "pane_9"), None);
+    }
+
+    #[test]
+    fn completion_number_changes_when_the_tab_moves() {
+        let mut snapshot = snapshot_with_agent(vec![("idx".into(), "2".into())], 5);
+        snapshot.agents[0].tab_id = snapshot.tabs[4].tab_id.clone();
+        snapshot.tabs[4].label = "hurdur".into();
+        assert_eq!(
+            agent_details(&snapshot, "pane_1"),
+            Some((Some(5), "es-infra · hurdur".into()))
+        );
+        snapshot.tabs.swap(0, 4);
+        assert_eq!(
+            agent_details(&snapshot, "pane_1"),
+            Some((Some(1), "es-infra · hurdur".into()))
+        );
     }
 
     #[test]
@@ -217,7 +221,7 @@ mod tests {
             &mut buffer,
             area,
             &notification,
-            Some("3"),
+            Some(5),
             "es-infra",
             &palette,
         );
@@ -225,6 +229,6 @@ mod tests {
         let title_row = (rect.x..rect.right())
             .map(|x| buffer[(x, rect.y + 2)].symbol())
             .collect::<String>();
-        assert!(title_row.contains(" 3   claude finished"), "{title_row:?}");
+        assert!(title_row.contains(" 05   claude finished"), "{title_row:?}");
     }
 }

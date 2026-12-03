@@ -78,12 +78,14 @@ impl ClientShellState {
         remote_collapsed_groups.sort_by(|left, right| left.profile_id.cmp(&right.profile_id));
         let preferences = preferences::ClientChromePreferences {
             sidebar_width: self.sidebar_width_manual.then_some(self.sidebar_width),
+            fork_grid_width: self.config.preferences.fork_grid_width,
             sidebar_section_split: self
                 .sidebar_section_split_manual
                 .then_some(self.sidebar_section_split),
             sidebar_collapsed: self
                 .sidebar_collapsed_manual
                 .then_some(self.sidebar_collapsed),
+            sidebar_rail: self.config.preferences.sidebar_rail,
             agent_panel_sort: self
                 .agent_panel_sort_manual
                 .then_some(self.config.agent_panel_sort),
@@ -183,6 +185,7 @@ impl ClientShellConfig {
             preferences: preferences::ClientChromePreferences::default(),
             startup_config_diagnostic: None,
             startup_onboarding: false,
+            fork_grid: None,
             fork_sections: super::fork_sections::ForkSections::load(),
         }
     }
@@ -220,12 +223,16 @@ impl ClientShellConfig {
     }
 
     pub(crate) fn with_process_endpoint_preferences(self, socket_path: &std::path::Path) -> Self {
-        self.with_endpoint_preferences(
+        let mut config = self.with_endpoint_preferences(
             socket_path,
             std::env::var(crate::remote::REMOTE_PREFERENCES_ENV_VAR)
                 .ok()
                 .as_deref(),
-        )
+        );
+        if !super::super::handshake::is_remote_client_process() {
+            config.fork_grid = super::fork_grid::GridConfig::load(&config.local_config_path);
+        }
+        config
     }
 
     pub(crate) fn with_endpoint_preferences(
@@ -407,6 +414,11 @@ impl ClientShellConfig {
         diagnostics
     }
 
+    pub(super) fn sidebar_toggle_in_tab_bar(&self) -> bool {
+        self.sidebar_collapsed_mode == SidebarCollapsedModeConfig::Compact
+            && self.preferences.sidebar_rail == Some(true)
+    }
+
     pub(super) fn layout(
         &self,
         cols: u16,
@@ -425,8 +437,10 @@ impl ClientShellConfig {
             };
         }
 
+        let sidebar_toggle_in_tab_bar = sidebar_collapsed && self.sidebar_toggle_in_tab_bar();
         let sidebar_width = if sidebar_collapsed {
             match self.sidebar_collapsed_mode {
+                SidebarCollapsedModeConfig::Compact if sidebar_toggle_in_tab_bar => 0,
                 SidebarCollapsedModeConfig::Compact => 4,
                 SidebarCollapsedModeConfig::Hidden => 0,
             }
@@ -440,7 +454,9 @@ impl ClientShellConfig {
         }
         .min(cols.saturating_sub(1));
         let main = Rect::new(sidebar_width, 0, cols.saturating_sub(sidebar_width), rows);
-        let show_tab_bar = rows > 1 && !(self.hide_tab_bar_when_single_tab && tab_count == 1);
+        let show_tab_bar = rows > 1
+            && (sidebar_toggle_in_tab_bar
+                || !(self.hide_tab_bar_when_single_tab && tab_count == 1));
         let tab_height = u16::from(show_tab_bar);
         let (tab_bar, pane_surface) = match self.tab_bar_position {
             TabBarPositionConfig::Top => (
@@ -485,7 +501,13 @@ impl ClientShellConfig {
             .unwrap_or(self.sidebar_width)
             .clamp(min_width, max_width);
         let surface = self
-            .layout(cols, rows, sidebar_collapsed, 0, sidebar_width)
+            .layout(
+                self.main_columns(cols, rows),
+                rows,
+                sidebar_collapsed,
+                0,
+                sidebar_width,
+            )
             .pane_surface;
         ClientSurfaceSize {
             cols: surface.width.max(1),

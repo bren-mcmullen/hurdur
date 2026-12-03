@@ -1,0 +1,18 @@
+pub mod activity;
+pub mod app;
+pub mod cli;
+pub mod client;
+pub mod costs;
+pub mod install;
+pub mod integrations;
+pub mod model;
+pub mod panel;
+pub mod platform;
+pub mod refresh;
+pub mod sessions;
+pub mod sidebar;
+pub mod subagents;
+pub mod telemetry;
+pub mod view;
+pub mod visuals;
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

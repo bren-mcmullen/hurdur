@@ -259,19 +259,15 @@ pub(super) fn agent_row(
         .workspaces
         .iter()
         .find(|workspace| workspace.workspace_id == agent.workspace_id)?;
-    let tab = snapshot.tabs.iter().find(|tab| tab.tab_id == agent.tab_id);
+    let mut tabs = super::render::workspace_tabs(snapshot, Some(&agent.workspace_id)).enumerate();
+    let tab = tabs.find(|(_, tab)| tab.tab_id == agent.tab_id);
     let pane = snapshot
         .panes
         .iter()
         .find(|pane| pane.pane_id == agent.pane_id);
-    let tab_count = snapshot
-        .tabs
-        .iter()
-        .filter(|candidate| candidate.workspace_id == agent.workspace_id)
-        .count();
     let tab_label = tab
-        .filter(|tab| tab_count > 1 || tab.custom_label)
-        .map(|tab| tab.label.as_str());
+        .filter(|(index, tab)| *index > 0 || tab.custom_label || tabs.next().is_some())
+        .map(|(_, tab)| tab.label.as_str());
     let agent_label = agent
         .display_agent
         .as_deref()
@@ -283,7 +279,10 @@ pub(super) fn agent_row(
         .iter()
         .cloned()
         .collect::<HashMap<_, _>>();
-    let tokens = agent.tokens.iter().cloned().collect::<HashMap<_, _>>();
+    let mut tokens = agent.tokens.iter().cloned().collect::<HashMap<_, _>>();
+    if let Some((index, _)) = tab {
+        tokens.insert("tab_position".into(), format!("{:02}", index + 1));
+    }
     let state_text = labels
         .get(status_text(agent.agent_status))
         .map(String::as_str)

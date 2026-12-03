@@ -51,6 +51,7 @@ pub(crate) struct ClientShellConfig {
     pub(super) preferences: preferences::ClientChromePreferences,
     pub(super) startup_config_diagnostic: Option<String>,
     pub(super) startup_onboarding: bool,
+    pub(super) fork_grid: Option<super::fork_grid::GridConfig>,
     pub(super) fork_sections: super::fork_sections::ForkSections,
 }
 
@@ -896,6 +897,7 @@ pub(crate) struct ClientShellState {
     pub(super) reveal_focused_tab: bool,
     pub(super) last_tab_bar_width: Option<u16>,
     pub(super) last_composed_size: Option<(u16, u16)>,
+    pub(super) fork_grid: super::fork_grid::PinnedGrid,
     pub(super) last_composed_at: Option<std::time::Instant>,
     pub(super) selection_repaint_deadline: Option<std::time::Instant>,
     pub(super) hits: ShellHitMap,
@@ -1070,6 +1072,7 @@ impl ClientShellState {
             reveal_focused_tab: true,
             last_tab_bar_width: None,
             last_composed_size: None,
+            fork_grid: Default::default(),
             last_composed_at: None,
             selection_repaint_deadline: None,
             hits: ShellHitMap::default(),
@@ -1223,7 +1226,7 @@ impl ClientShellState {
 
     pub(super) fn layout(&self, cols: u16, rows: u16) -> ClientShellLayout {
         self.config.layout(
-            cols,
+            self.config.main_columns(cols, rows),
             rows,
             self.sidebar_collapsed,
             self.focused_tab_count(),

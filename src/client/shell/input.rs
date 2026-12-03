@@ -241,6 +241,9 @@ impl ClientShellState {
             if let Some(update) = host_theme_update(&event) {
                 push_host_theme_update(&mut outcome.requests, update);
             }
+            if self.handle_fork_grid_input(&event, &mut outcome) {
+                continue;
+            }
             match event {
                 RawInputEvent::Key(key) => {
                     let key = self.host_erase_key(key);

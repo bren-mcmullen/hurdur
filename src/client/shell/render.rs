@@ -11,7 +11,21 @@ pub(super) use super::agent_sidebar::{ordered_agent_pane_ids, render_agent_panel
 pub(super) use super::aggregate_navigation::navigator_rows as client_navigator_rows;
 pub(super) use overlays::{render_client_overlay, render_context_menu, render_global_menu};
 pub(super) use sidebar::{render_collapsed_sidebar, render_sidebar, workspace_entries};
-pub(super) use tabs::{render_tab_bar, tab_bar_status_width};
+pub(super) use tabs::{render_tab_bar, tab_bar_status_width, workspace_tabs};
+
+pub(super) fn render_tab_sidebar_toggle(
+    buffer: &mut Buffer,
+    area: Rect,
+    palette: &Palette,
+    hits: &mut ShellHitMap,
+) -> Rect {
+    let width = area.width.min(2);
+    hits.sidebar_toggle = Rect::new(area.x, area.y, width, area.height);
+    let style = Style::default().fg(palette.overlay0).bg(palette.panel_bg);
+    buffer.set_style(hits.sidebar_toggle, style);
+    put_text(buffer, area.x, area.y, width, "» ", style);
+    Rect::new(area.x + width, area.y, area.width - width, area.height)
+}
 
 pub(in crate::client::shell) fn render_sidebar_background(
     buffer: &mut Buffer,
@@ -267,7 +281,7 @@ pub(super) fn render_shell(
             &mut hits,
         );
     }
-    if layout.sidebar.width > 0 {
+    if !layout.sidebar.is_empty() {
         if state.endpoints.len() > 1 {
             if state.sidebar_collapsed {
                 super::endpoint_sidebar::render_collapsed(
@@ -309,10 +323,15 @@ pub(super) fn render_shell(
             );
         }
     }
-    if layout.tab_bar.height > 0 {
+    if !layout.tab_bar.is_empty() {
+        let tab_bar = if state.sidebar_collapsed && config.sidebar_toggle_in_tab_bar() {
+            render_tab_sidebar_toggle(buffer, layout.tab_bar, &config.palette, &mut hits)
+        } else {
+            layout.tab_bar
+        };
         render_tab_bar(
             buffer,
-            layout.tab_bar,
+            tab_bar,
             snapshot,
             config,
             state.tab_scroll,

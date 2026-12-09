@@ -180,7 +180,7 @@
         {
           "key": "update.channel",
           "type": "enum",
-          "default": "\"stable\" (\"preview\" on Windows)",
+          "default": "\"stable\"",
           "description": "Update channel used by background version checks and herdr update. Homebrew, mise, and Nix installs ignore the preview channel.",
           "values": [
             "stable",

@@ -28,10 +28,7 @@ from scripts.changelog import (
 
 def release_assets(version: str) -> dict[str, str]:
     normalized = version.removeprefix("v")
-    return {
-        **default_release_assets(normalized),
-        "windows-x86_64": f"https://github.com/herdrdev/herdr/releases/download/v{normalized}/herdr-windows-x86_64.zip",
-    }
+    return default_release_assets(normalized)
 
 
 def release_sha256() -> dict[str, str]:
@@ -40,19 +37,14 @@ def release_sha256() -> dict[str, str]:
         "linux-aarch64": "b" * 64,
         "macos-x86_64": "c" * 64,
         "macos-aarch64": "d" * 64,
-        "windows-x86_64": "e" * 64,
     }
 
 
 def release_assets_with_digests() -> list[dict[str, str]]:
     return [
         {
-            "name": (
-                "herdr-windows-x86_64.zip"
-                if target == "windows-x86_64"
-                else f"herdr-{target}"
-            ),
-            "url": f"https://example.com/{target}{'.zip' if target == 'windows-x86_64' else ''}",
+            "name": f"herdr-{target}",
+            "url": f"https://example.com/{target}",
             "digest": f"sha256:{digest * 64}",
         }
         for target, digest in (
@@ -60,7 +52,6 @@ def release_assets_with_digests() -> list[dict[str, str]]:
             ("linux-aarch64", "b"),
             ("macos-x86_64", "c"),
             ("macos-aarch64", "d"),
-            ("windows-x86_64", "e"),
         )
     ]
 
@@ -131,7 +122,6 @@ class ChangelogScriptTests(unittest.TestCase):
                 "linux-aarch64": "https://github.com/herdrdev/herdr/releases/download/v0.1.1/herdr-linux-aarch64",
                 "macos-x86_64": "https://github.com/herdrdev/herdr/releases/download/v0.1.1/herdr-macos-x86_64",
                 "macos-aarch64": "https://github.com/herdrdev/herdr/releases/download/v0.1.1/herdr-macos-aarch64",
-                "windows-x86_64": "https://github.com/herdrdev/herdr/releases/download/v0.1.1/herdr-windows-x86_64.zip",
             },
         )
         self.assertEqual(manifest["releases"]["0.1.1"]["assets"], manifest["assets"])
@@ -363,7 +353,6 @@ class ChangelogScriptTests(unittest.TestCase):
                     "linux-aarch64": "https://example.com/linux-aarch64",
                     "macos-x86_64": "https://example.com/macos-x86_64",
                     "macos-aarch64": "https://example.com/macos-aarch64",
-                    "windows-x86_64": "https://example.com/windows-x86_64.zip",
                 },
                 "sha256": release_sha256(),
             },
@@ -460,7 +449,6 @@ class ChangelogScriptTests(unittest.TestCase):
                 "linux-aarch64": "https://example.com/linux-aarch64",
                 "macos-x86_64": "https://example.com/macos-x86_64",
                 "macos-aarch64": "https://example.com/macos-aarch64",
-                "windows-x86_64": "https://example.com/windows-x86_64.zip",
             },
             "sha256": release_sha256(),
         }
@@ -474,7 +462,6 @@ class ChangelogScriptTests(unittest.TestCase):
                 "linux-aarch64": "https://example.com/linux-aarch64",
                 "macos-x86_64": "https://example.com/macos-x86_64",
                 "macos-aarch64": "https://example.com/macos-aarch64",
-                "windows-x86_64": "https://example.com/windows-x86_64.zip",
             },
             "sha256": release_sha256(),
         }
@@ -534,7 +521,6 @@ class ChangelogScriptTests(unittest.TestCase):
                         "linux-aarch64": "https://example.com/linux-aarch64",
                         "macos-x86_64": "https://example.com/macos-x86_64",
                         "macos-aarch64": "https://example.com/macos-aarch64",
-                        "windows-x86_64": "https://example.com/windows-x86_64.zip",
                     },
                     "sha256": release_sha256(),
                 },
@@ -547,7 +533,6 @@ class ChangelogScriptTests(unittest.TestCase):
                         "linux-aarch64": "https://example.com/linux-aarch64",
                         "macos-x86_64": "https://example.com/macos-x86_64",
                         "macos-aarch64": "https://example.com/macos-aarch64",
-                        "windows-x86_64": "https://example.com/windows-x86_64.zip",
                     },
                     "sha256": release_sha256(),
                 },

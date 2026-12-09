@@ -188,7 +188,7 @@ typedef enum GHOSTTY_ENUM_TYPED {
      * Override the secure random source.
      *
      * By default the library draws secure random bytes from the
-     * platform (getrandom or arc4random_buf on POSIX, CNG on Windows).
+     * platform (getrandom or arc4random_buf).
      * Targets without one, such as wasm32-freestanding, have no default
      * and operations that need entropy fail with GHOSTTY_IO_ERROR until
      * this is set. When set,

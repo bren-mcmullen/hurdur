@@ -14,7 +14,7 @@ fn strings(item: &Item) -> Vec<String> {
         .map(|v| v.as_str().unwrap().to_owned())
         .collect()
 }
-const PLATFORMS: [&str; 3] = ["linux", "macos", "windows"];
+const PLATFORMS: [&str; 2] = ["linux", "macos"];
 
 #[test]
 fn every_platform_gets_exactly_one_build() {
@@ -28,11 +28,7 @@ fn every_platform_gets_exactly_one_build() {
             .collect();
         assert_eq!(matching.len(), 1, "{platform}");
         let command = strings(&matching[0]["command"]);
-        let installer = if platform == "windows" {
-            "install.ps1"
-        } else {
-            "install.sh"
-        };
+        let installer = "install.sh";
         assert!(command.contains(&installer.to_owned()), "{command:?}");
         assert_eq!(command.last().unwrap(), "--prepare-only");
     }

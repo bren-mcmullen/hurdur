@@ -18,17 +18,7 @@ pub fn build(b: *std.Build) !void {
 
     if (upstream_) |upstream| lib.root_module.addIncludePath(upstream.path("include"));
     lib.root_module.addIncludePath(b.path("override/include"));
-    if (target.result.os.tag == .windows) {
-        lib.root_module.addIncludePath(b.path("override/config/win32"));
-        // For dynamic linking, we prefer dynamic linking and to search by
-        // mode first. Mode first will search all paths for a dynamic library
-        // before falling back to static.
-        const dynamic_link_opts: std.Build.Module.LinkSystemLibraryOptions = .{
-            .preferred_link_mode = .dynamic,
-            .search_strategy = .mode_first,
-        };
-        lib.root_module.linkSystemLibrary("ws2_32", dynamic_link_opts);
-    } else {
+    {
         lib.root_module.addIncludePath(b.path("override/config/posix"));
     }
 
@@ -41,8 +31,6 @@ pub fn build(b: *std.Build) !void {
         "-DLIBXML_VERSION_EXTRA=\"\"",
         comptime "-DLIBXML_DOTTED_VERSION=" ++ Version.dottedString(),
 
-        // These might now always be true (particularly Windows) but for
-        // now we just set them all. We should do some detection later.
         "-DSEND_ARG2_CAST=",
         "-DGETHOSTBYNAME_ARG_CAST=",
         "-DGETHOSTBYNAME_ARG_CAST_CONST=",
@@ -52,7 +40,7 @@ pub fn build(b: *std.Build) !void {
         "-DLIBXML_AUTOMATA_ENABLED=1",
         "-DWITHOUT_TRIO=1",
     });
-    if (target.result.os.tag != .windows) {
+    {
         try flags.appendSlice(b.allocator, &.{
             "-DHAVE_ARPA_INET_H=1",
             "-DHAVE_ARPA_NAMESER_H=1",

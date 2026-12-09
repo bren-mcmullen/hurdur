@@ -7,10 +7,7 @@ import { tmpdir } from 'node:os';
 const script = resolve(import.meta.dir, 'versions.mjs');
 const temporaryDirectories: string[] = [];
 
-// The fixture shells out to node and git many times. A healthy Windows runner
-// finishes in seconds, but a degraded one can run an order of magnitude slower,
-// so keep a generous ceiling instead of making the suite a load-sensitive flake.
-const fixtureTimeoutMs = process.platform === 'win32' ? 120_000 : 30_000;
+const fixtureTimeoutMs = 30_000;
 
 afterEach(async () => {
   await Promise.all(
@@ -100,18 +97,7 @@ describe('documentation release publishing', () => {
       correctedArchivedDocs,
     );
     const linkedPage = resolve(archivedDocsRoot, 'linked.mdx');
-    if (process.platform === 'win32') {
-      // A normal Windows terminal cannot create file symlinks without Developer
-      // Mode or elevation, but a directory junction is creatable without
-      // either. Link to an empty directory outside the snapshot so the walk
-      // stays finite and only the non-ordinary-file rejection can satisfy the
-      // assertion below.
-      const linkTarget = await mkdtemp(join(tmpdir(), 'herdr-docs-link-'));
-      temporaryDirectories.push(linkTarget);
-      await symlink(linkTarget, linkedPage, 'junction');
-    } else {
-      await symlink('index.mdx', linkedPage);
-    }
+    await symlink('index.mdx', linkedPage);
     expect(() => runScript(root, ['check'])).toThrow(/is not an ordinary documentation file/);
     await rm(linkedPage, { recursive: true, force: true });
     runScript(root, ['check']);

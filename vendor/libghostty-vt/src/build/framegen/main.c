@@ -55,7 +55,7 @@ int main(int argc, char **argv) {
     const char *frames_dir = argv[1];
     const char *output_file = argv[2];
 
-    // Use opendir/readdir instead of scandir for Windows compatibility
+
     DIR *dir = opendir(frames_dir);
     if (!dir) {
         fprintf(stderr, "Failed to scan directory %s: %s\n", frames_dir, strerror(errno));
@@ -96,12 +96,12 @@ int main(int argc, char **argv) {
     for (int i = 0; i < n; i++) {
         char path[4096];
         snprintf(path, sizeof(path), "%s%c%s", frames_dir, PATH_SEP, names[i]);
-        
+
         frame_contents[i] = read_file(path, &frame_sizes[i]);
         if (!frame_contents[i]) {
             return 1;
         }
-        
+
         total_size += frame_sizes[i];
         if (i < n - 1) total_size++;
     }
@@ -150,7 +150,7 @@ int main(int argc, char **argv) {
 
     compressed_size = stream.total_out;
     deflateEnd(&stream);
-    
+
     FILE *out = fopen(output_file, "wb");
     if (!out) {
         fprintf(stderr, "Failed to create %s: %s\n", output_file, strerror(errno));

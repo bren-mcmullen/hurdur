@@ -1,14 +1,6 @@
 //! Stdin input reading for the thin client.
 //!
-//! On Unix, reads stdin bytes and forwards framed input to the main event loop.
-//! The server handles semantic parsing. On Windows, crossterm may surface
-//! terminal control strings as character key events, so the reader re-frames
-//! those control bytes before forwarding semantic client input events.
-//!
-//! This is simpler and more reliable because:
-//! - The server has the same input parsing code
-//! - We avoid duplicating parsing logic in the client
-//! - Host terminal control replies can be buffered or discarded before they leak
+//! Reads and frames stdin bytes for semantic parsing on the server.
 
 #[cfg(unix)]
 use std::sync::atomic::Ordering;
@@ -22,9 +14,6 @@ use std::os::fd::AsRawFd;
 use tokio::sync::mpsc;
 
 use super::ClientLoopEvent;
-
-#[cfg(any(windows, test))]
-pub(super) mod windows_vti;
 
 // ---------------------------------------------------------------------------
 // Stdin reader thread
@@ -48,18 +37,6 @@ pub fn stdin_reader_loop(
     #[cfg(unix)] direct_response: Arc<std::sync::Mutex<super::direct_graphics::ResponseMatcher>>,
     #[cfg(unix)] direct_response_active: Arc<AtomicBool>,
 ) {
-    #[cfg(windows)]
-    {
-        let _ = (
-            host_theme_query_pending,
-            host_cell_size_query_sent,
-            host_mouse_capture_active,
-            host_sgr_pixels_active,
-        );
-        let _ = (host_escape_disambiguation_active, initial_host_input);
-        windows_stdin_reader_loop(event_tx, should_quit, host_color_query_sent);
-    }
-
     #[cfg(unix)]
     unix_stdin_reader_loop(
         event_tx,
@@ -369,95 +346,6 @@ fn flush_unix_palette_input(
         .is_ok()
 }
 
-#[cfg(windows)]
-fn windows_stdin_reader_loop(
-    event_tx: mpsc::Sender<ClientLoopEvent>,
-    should_quit: &Arc<AtomicBool>,
-    host_color_query_sent: bool,
-) {
-    match windows_vti::console_input_handle() {
-        Ok(handle) => {
-            windows_vti::trace_input_transport("reader=windows-console");
-            windows_vti::raw_console_reader_loop(
-                handle,
-                event_tx,
-                should_quit,
-                host_color_query_sent,
-            );
-        }
-        Err(err) => {
-            tracing::error!(%err, "no Windows console input available; keyboard input is disabled");
-        }
-    }
-}
-
-#[cfg(any(windows, test))]
-fn windows_client_input_event_from_raw(
-    event: crate::raw_input::RawInputEvent,
-) -> Option<crate::protocol::ClientInputEvent> {
-    match event {
-        crate::raw_input::RawInputEvent::Text(text) => Some(
-            crate::protocol::ClientInputEvent::TextCommit(text.into_string()),
-        ),
-        crate::raw_input::RawInputEvent::Key(key) => {
-            let code = crate::protocol::ClientKeyCode::from_crossterm(key.code)?;
-            let modifiers = key.modifiers.bits();
-            let kind = crate::protocol::ClientKeyKind::from_crossterm(key.kind);
-            let source = if let Some(bytes) = key.vt_bytes() {
-                crate::protocol::ClientKeySource::Vt {
-                    bytes: bytes.to_vec(),
-                }
-            } else if let Some(record) = key.windows_record() {
-                crate::protocol::ClientKeySource::WindowsConsole { record }
-            } else {
-                crate::protocol::ClientKeySource::Synthesized
-            };
-            Some(crate::protocol::ClientInputEvent::Key {
-                code,
-                modifiers,
-                kind,
-                repeat_count: key.repeat_count,
-                generated_text: key.generated_text.clone(),
-                source,
-            })
-        }
-        crate::raw_input::RawInputEvent::Mouse(mouse) => {
-            Some(crate::protocol::ClientInputEvent::Mouse {
-                kind: crate::protocol::ClientMouseKind::from_crossterm(mouse.kind)?,
-                column: mouse.column,
-                row: mouse.row,
-                modifiers: mouse.modifiers.bits(),
-            })
-        }
-        crate::raw_input::RawInputEvent::Paste(text) => {
-            Some(crate::protocol::ClientInputEvent::Paste { text })
-        }
-        crate::raw_input::RawInputEvent::OuterFocusGained => {
-            Some(crate::protocol::ClientInputEvent::FocusGained)
-        }
-        crate::raw_input::RawInputEvent::OuterFocusLost => {
-            Some(crate::protocol::ClientInputEvent::FocusLost)
-        }
-        crate::raw_input::RawInputEvent::HostDefaultColor { kind, color } => {
-            Some(crate::protocol::ClientInputEvent::HostDefaultColor {
-                kind: match kind {
-                    crate::terminal_theme::DefaultColorKind::Foreground => {
-                        crate::protocol::ClientHostDefaultColorKind::Foreground
-                    }
-                    crate::terminal_theme::DefaultColorKind::Background => {
-                        crate::protocol::ClientHostDefaultColorKind::Background
-                    }
-                },
-                color: color.into(),
-            })
-        }
-        crate::raw_input::RawInputEvent::HostPaletteColors { .. }
-        | crate::raw_input::RawInputEvent::HostColorSchemeChanged(_)
-        | crate::raw_input::RawInputEvent::HostCellSizeReport { .. }
-        | crate::raw_input::RawInputEvent::Unsupported => None,
-    }
-}
-
 #[cfg(unix)]
 fn stdin_read_ready<R: AsRawFd>(reader: &R, timeout_ms: i32) -> Option<bool> {
     poll_read_ready(reader.as_raw_fd(), timeout_ms)
@@ -574,18 +462,6 @@ mod tests {
     fn raw_input_idle_flush_timeout_keeps_escape_responsive() {
         let timeout_ms = std::hint::black_box(crate::raw_input::RAW_INPUT_IDLE_FLUSH_TIMEOUT_MS);
         assert!(timeout_ms <= 20);
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn windows_repeated_escape_keeps_second_escape_pending() {
-        let mut framer = crate::raw_input::RawInputFramer::for_host_input();
-
-        let events = framer.push(b"\x1b\x1b");
-
-        assert_eq!(events.len(), 1);
-        // The second escape is still pending until the idle flush.
-        assert_eq!(framer.flush_timeout().len(), 1);
     }
 
     /// Applies the Unix reader's idle waits for a gap between two host writes
@@ -890,57 +766,5 @@ mod tests {
         let mouse_timeout_ms =
             std::hint::black_box(crate::raw_input::MOUSE_ACTIVE_ESCAPE_SEQUENCE_FLUSH_TIMEOUT_MS);
         assert!(mouse_timeout_ms > 100);
-    }
-}
-
-#[cfg(test)]
-mod windows_tests {
-    use super::*;
-
-    #[test]
-    fn windows_pending_escape_sequence_converts_to_semantic_arrow() {
-        let mut framer = crate::raw_input::RawInputFramer::default();
-        assert!(framer.push(b"\x1b").is_empty());
-        assert!(framer.push(b"[").is_empty());
-        let events = framer.push(b"A");
-        assert_eq!(events.len(), 1);
-
-        let event = windows_client_input_event_from_raw(events.into_iter().next().unwrap())
-            .expect("raw arrow converts");
-        assert_eq!(
-            event,
-            crate::protocol::ClientInputEvent::Key {
-                code: crate::protocol::ClientKeyCode::Up,
-                modifiers: 0,
-                kind: crate::protocol::ClientKeyKind::Press,
-                repeat_count: 1,
-                generated_text: None,
-                source: crate::protocol::ClientKeySource::Vt {
-                    bytes: b"\x1b[A".to_vec()
-                },
-            }
-        );
-    }
-
-    #[test]
-    fn windows_bare_escape_flushes_to_semantic_escape() {
-        let mut framer = crate::raw_input::RawInputFramer::default();
-        assert!(framer.push(b"\x1b").is_empty());
-        let events = framer.flush_timeout();
-        assert_eq!(events.len(), 1);
-
-        let event = windows_client_input_event_from_raw(events.into_iter().next().unwrap())
-            .expect("raw escape converts");
-        assert_eq!(
-            event,
-            crate::protocol::ClientInputEvent::Key {
-                code: crate::protocol::ClientKeyCode::Esc,
-                modifiers: 0,
-                kind: crate::protocol::ClientKeyKind::Press,
-                repeat_count: 1,
-                generated_text: None,
-                source: crate::protocol::ClientKeySource::Vt { bytes: vec![0x1b] },
-            }
-        );
     }
 }

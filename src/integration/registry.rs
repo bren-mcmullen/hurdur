@@ -62,55 +62,13 @@ pub(crate) fn cursor_command_names() -> &'static [&'static str] {
     &["cursor-agent"]
 }
 
-pub(crate) fn integration_target_supported(target: crate::api::schema::IntegrationTarget) -> bool {
-    #[cfg(windows)]
-    {
-        matches!(
-            target,
-            crate::api::schema::IntegrationTarget::Pi
-                | crate::api::schema::IntegrationTarget::Omp
-                | crate::api::schema::IntegrationTarget::Claude
-                | crate::api::schema::IntegrationTarget::Codex
-                | crate::api::schema::IntegrationTarget::Copilot
-                | crate::api::schema::IntegrationTarget::Opencode
-                | crate::api::schema::IntegrationTarget::Kilo
-                | crate::api::schema::IntegrationTarget::Droid
-                | crate::api::schema::IntegrationTarget::Kimi
-                | crate::api::schema::IntegrationTarget::Qodercli
-                | crate::api::schema::IntegrationTarget::Qwen
-                | crate::api::schema::IntegrationTarget::AntigravityCli
-                | crate::api::schema::IntegrationTarget::Devin
-                | crate::api::schema::IntegrationTarget::Hermes
-                | crate::api::schema::IntegrationTarget::Cursor
-                | crate::api::schema::IntegrationTarget::Mastracode
-                | crate::api::schema::IntegrationTarget::Grok
-        )
-    }
-
-    #[cfg(not(windows))]
-    {
-        let _ = target;
-        true
-    }
-}
-
 pub(crate) fn integration_target_available(target: crate::api::schema::IntegrationTarget) -> bool {
-    if !integration_target_supported(target) {
-        return false;
-    }
-
     integration_target_command_names(target)
         .iter()
         .any(|command| command_available(command))
         || integration_target_install_layout_available(target)
 }
 
-#[cfg(windows)]
-pub(crate) fn qodercli_command_names() -> &'static [&'static str] {
-    &["qodercli", "qoder", "qoderclicn", "qodercn"]
-}
-
-#[cfg(not(windows))]
 pub(crate) fn qodercli_command_names() -> &'static [&'static str] {
     &["qodercli"]
 }
@@ -139,22 +97,8 @@ pub(crate) fn command_available(command: &str) -> bool {
 pub(crate) fn command_path_candidates(dir: &Path, command: &str) -> Vec<PathBuf> {
     let base = dir.join(command);
 
-    #[cfg(not(windows))]
     {
         vec![base]
-    }
-
-    #[cfg(windows)]
-    {
-        if Path::new(command).extension().is_some() {
-            return vec![base];
-        }
-
-        let mut candidates = vec![base];
-        for extension in [".exe", ".cmd", ".bat", ".ps1"] {
-            candidates.push(dir.join(format!("{command}{extension}")));
-        }
-        candidates
     }
 }
 
@@ -170,11 +114,6 @@ pub(crate) fn executable_file_exists(path: &Path) -> bool {
     {
         use std::os::unix::fs::PermissionsExt;
         metadata.permissions().mode() & 0o111 != 0
-    }
-
-    #[cfg(not(unix))]
-    {
-        true
     }
 }
 
@@ -194,29 +133,12 @@ pub(crate) fn codex_standalone_binary_available() -> bool {
 }
 
 pub(crate) fn codex_executable_name() -> &'static str {
-    if cfg!(windows) {
-        "codex.exe"
-    } else {
+    {
         "codex"
     }
 }
 
 pub(crate) fn hermes_install_layout_available() -> bool {
-    #[cfg(windows)]
-    {
-        let Ok(dir) = hermes_dir() else {
-            return false;
-        };
-        [
-            dir.join("hermes.exe"),
-            dir.join("bin").join("hermes.exe"),
-            dir.join("Scripts").join("hermes.exe"),
-        ]
-        .into_iter()
-        .any(|path| executable_file_exists(&path))
-    }
-
-    #[cfg(not(windows))]
     {
         false
     }
@@ -226,9 +148,6 @@ pub(crate) fn installed_integration_statuses() -> Vec<super::IntegrationStatus> 
     integration_specs()
         .into_iter()
         .filter_map(|(target, path, expected_version)| {
-            if !integration_target_supported(target) {
-                return None;
-            }
             Some(integration_status_at(target, path.ok()?, expected_version))
         })
         .collect()
@@ -238,9 +157,6 @@ pub(crate) fn integration_recommendations() -> Vec<super::IntegrationRecommendat
     integration_specs()
         .into_iter()
         .filter_map(|(target, path, expected_version)| {
-            if !integration_target_supported(target) {
-                return None;
-            }
             let path = path.ok()?;
             let status = integration_status_at(target, path.clone(), expected_version);
             Some(super::IntegrationRecommendation {

@@ -60,13 +60,6 @@ comptime {
 
     // Whether the override is emitted:
     //
-    //   1. On targets without SIMD we disable, since compiler_rt's
-    //      scalar operations are going to be just as good.
-    //   2. The C object format target uses strong linkage which
-    //      conflits with ours and errors.
-    //   3. Weak COFF builds fatally error because MSVC's linker
-    //      errors when two identical linked symbols exist. MSVC has
-    //      CRT which links so we don't need this there anyways.
     const enabled =
         std.simd.suggestVectorLength(u8) != null and
         builtin.object_format != .c and

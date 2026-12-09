@@ -22,7 +22,7 @@ Set `side = "left"` in the same file and reattach to move the Grid to the left. 
 <p align="center">
   <img alt="Native Rust" src="https://img.shields.io/badge/native-Rust-fb923c?style=flat-square">
   <img alt="Herdr 0.9+" src="https://img.shields.io/badge/Herdr-0.9%2B-b39dff?style=flat-square">
-  <img alt="macOS, Linux and Windows" src="https://img.shields.io/badge/macOS%20%7C%20Linux%20%7C%20Windows-supported-34d399?style=flat-square">
+  <img alt="macOS and Linux" src="https://img.shields.io/badge/macOS%20%7C%20Linux-supported-34d399?style=flat-square">
   <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-9da5ba?style=flat-square">
 </p>
 
@@ -55,60 +55,7 @@ Phase animation indicates observed activity; it is not a throughput chart.
 
 ## Get started
 
-Built in **Rust**. Requires Herdr 0.9+ on macOS 11+, Linux with glibc 2.35+,
-or Windows 10 (1803+) and 11. Native releases support Apple Silicon, Intel Macs,
-and Linux and Windows on x86_64/ARM64. **No compiler is needed for release bundles.**
-
-Download the archive for your platform from [Releases](https://github.com/jeffarese/herdr-agent-grid/releases/latest),
-extract it somewhere permanent, and run `./install.sh --open` inside it. On
-Windows, run `powershell -ExecutionPolicy Bypass -File install.ps1 --open`.
-Checksums are published in `SHA256SUMS`.
-
-Herdr's [GitHub plugin installer](https://herdr.dev/docs/cli-reference/#plugins)
-also runs the manifest build hook to prepare the native executable:
-
-```sh
-herdr plugin install jeffarese/herdr-agent-grid --ref v2.1.0
-herdr plugin action invoke herdr-agent-grid.open
-```
-
-Use the release/source installer above to add keyboard shortcuts automatically.
-Herdr refuses to replace a locally linked plugin through GitHub install; update
-that checkout with `git pull --ff-only && ./install.sh` instead.
-
-Or build from source in a Herdr terminal (Rust 1.88+):
-
-```sh
-git clone https://github.com/jeffarese/herdr-agent-grid.git
-cd herdr-agent-grid
-./install.sh --open
-```
-
-On Windows, use PowerShell; building needs Rust with the MSVC build tools:
-
-```powershell
-git clone https://github.com/jeffarese/herdr-agent-grid.git
-cd herdr-agent-grid
-powershell -ExecutionPolicy Bypass -File install.ps1 --open
-```
-
-The installer links the plugin, backs up your configuration, adds **Cmd+G**,
-**prefix then A**, and **Ctrl+Alt+G**, and reloads Herdr. Re-running it is
-idempotent. Existing `herdr-grid.open` bindings migrate to
-`herdr-agent-grid.open`, preserving your custom keys and comments.
-
-Use `--config /path/to/config.toml` for a custom configuration; the default is
-`~/.config/herdr/config.toml`, or `%APPDATA%\herdr\config.toml` on Windows. For an
-existing source installation, run `git pull --ff-only && ./install.sh` (or
-`install.ps1`). The plugin ID and shortcuts stay the same. Without a Rust
-toolchain, the source installer downloads the matching version’s native binary
-and verifies its checksum.
-
-Windows support follows Herdr's
-[Windows plugin support](https://herdr.dev/docs/windows-beta/), which Herdr
-marks as preview. On Windows the grid talks to Herdr through its CLI
-(`HERDR_BIN_PATH`) rather than the named pipe, and reads Claude and Codex
-sessions from `%USERPROFILE%`.
+The fork supports macOS and Linux. Build and configure the Grid from the Hurdur checkout with the [fork setup guide](../README.md).
 
 <details>
 <summary>Manual installation and upgrading from herdr-grid</summary>
@@ -143,7 +90,7 @@ bin/herdr-agent-grid --demo --icons ascii --no-motion
 | `HERDR_AGENT_GRID_ICONS` | `auto` (default), `font`, `unicode`, `ascii` |
 | `HERDR_AGENT_GRID_MOTION` | `on` (default), `off` |
 | `HERDR_AGENT_GRID_THEME` | `light` for darker accents on a light terminal |
-| `HERDR_AGENT_GRID_CLAUDE_DIRS` | Additional Claude config roots, separated by `:` (`;` on Windows) |
+| `HERDR_AGENT_GRID_CLAUDE_DIRS` | Additional Claude config roots, separated by `:` |
 
 Legacy `HERDR_GRID_*` settings remain supported. `font` mode is useful when
 viewing through a terminal with the icon font while the plugin runs remotely.
@@ -289,9 +236,7 @@ Application code lives in `src/`; Rust development tools live in `tools/`.
 The workspace requires Rust 1.88 or newer. Tests cover provider accounting,
 streaming and lifecycle events, exact session discovery, file rotation, partial
 reads, rendering fixtures, real terminal interaction and safe configuration updates.
-CI runs on macOS, Linux and Windows, each on ARM64 and x86_64. Windows CI also
-smoke-tests `install.ps1` and loads the plugin in Herdr. Real-terminal (PTY)
-tests and benchmarks run on macOS and Linux.
+CI exercises native builds and terminal interaction on macOS and Linux.
 
 ```sh
 cargo xtask package --target aarch64-apple-darwin

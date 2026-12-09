@@ -1,11 +1,8 @@
 //! TinyIo: a tiny, blocking `std.Io` implementation optimized for
 //! binary size.
 //!
-//! Compared to `std.Io.Threaded`, the binary cost is roughly ~100KB to
-//! ~200KB (macOS vs Linux) smaller, and the runtime cost is ~300KB (256KB
-//! of TLS plus the ~20KB threaded structure) smaller. On Windows the
-//! DLL is ~370KB smaller (ReleaseFast) because Threaded's Windows logic
-//! has Winsock, AFD and process creation.
+//! Compared with std.Io.Threaded, the binary uses about 100–200 KB less
+//! on macOS and Linux, with about 300 KB less runtime state.
 //!
 //! Utilizing the built-in Zig `std.Io.Threaded` is easy but due to its
 //! vtable architecture, the linker can't prune uncalled functions, meaning
@@ -19,11 +16,7 @@
 //! concurrency of calls that those syscalls support (which is usually
 //! safe on POSIX systems).
 //!
-//! The platform arms live in `tinyio/`: `posix.zig` is direct syscalls
-//! cribbed from Zig's std.posix, and `windows.zig` is direct ntdll and
-//! kernel32 calls modeled on the Windows arms of `std.Io.Threaded`, so
-//! the library never links Threaded's vtable there either. Shared tests
-//! are in `tinyio/test.zig`.
+//! tinyio/posix.zig implements the syscalls, and tinyio/test.zig exercises them.
 
 const TinyIo = @This();
 
@@ -191,7 +184,6 @@ const vtable: Io.VTable = if (!supported) std.Io.failing.vtable.* else .{
 /// operations; only the selected one is ever analyzed, and `supported`
 /// gates the vtable so unsupported targets never resolve either.
 const impl = switch (builtin.os.tag) {
-    .windows => @import("tinyio/windows.zig"),
     else => @import("tinyio/posix.zig"),
 };
 

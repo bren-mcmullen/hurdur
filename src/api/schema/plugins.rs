@@ -152,7 +152,7 @@ fn readable_plugin_path_slug(value: &str) -> String {
     } else {
         slug.chars().take(80).collect()
     };
-    if has_windows_reserved_stem_for_path_component(&slug) {
+    if has_reserved_storage_stem(&slug) {
         slug.replace('.', "-")
     } else {
         slug
@@ -171,7 +171,7 @@ pub(crate) fn short_plugin_id_hash_for_path_component(value: &str) -> String {
     hash
 }
 
-pub(crate) fn has_windows_reserved_stem_for_path_component(value: &str) -> bool {
+pub(crate) fn has_reserved_storage_stem(value: &str) -> bool {
     let stem = value.split('.').next().unwrap_or(value);
     matches!(
         stem.to_ascii_uppercase().as_str(),
@@ -205,7 +205,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn plugin_managed_path_component_is_windows_safe_and_collision_free() {
+    fn plugin_managed_path_component_treats_reserved_names_consistently() {
         let dotdot = plugin_managed_path_component("..");
         assert_ne!(dotdot, ".");
         assert_ne!(dotdot, "..");
@@ -360,12 +360,13 @@ pub enum PluginCommandStatus {
     Failed,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PluginPlatform {
     Linux,
     Macos,
-    Windows,
+    #[serde(untagged)]
+    Other(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]

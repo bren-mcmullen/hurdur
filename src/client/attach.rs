@@ -13,10 +13,6 @@ use super::write_to_server;
 use crate::protocol::{AttachScrollDirection, AttachScrollSource, ClientMessage};
 
 #[derive(Debug, Default)]
-#[cfg(windows)]
-pub(super) struct AttachEscapeState;
-
-#[derive(Debug, Default)]
 #[cfg(unix)]
 pub(super) struct AttachEscapeState {
     pending_prefix: Option<Vec<u8>>,

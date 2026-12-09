@@ -195,13 +195,7 @@ pub(super) fn socket_label() -> String {
 }
 
 pub(super) fn remote_path_is_absolute(path: &str) -> bool {
-    let bytes = path.as_bytes();
     path.starts_with('/')
-        || path.starts_with("\\\\")
-        || (bytes.len() >= 3
-            && bytes[0].is_ascii_alphabetic()
-            && bytes[1] == b':'
-            && matches!(bytes[2], b'/' | b'\\'))
 }
 
 pub(super) fn caller_pane_id() -> Option<String> {

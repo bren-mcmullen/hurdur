@@ -155,7 +155,7 @@ terminal state. This is covered in more detail in this
 [blog post](https://mitchellh.com/writing/libghostty-is-coming).
 
 `libghostty-vt` is already available and usable today for Zig and C and
-is compatible for macOS, Linux, Windows, and WebAssembly. The functionality
+is compatible for macOS, Linux, and WebAssembly. The functionality
 is extremely stable (since its been proven in Ghostty GUI for a long time),
 but the API signatures are still in flux.
 

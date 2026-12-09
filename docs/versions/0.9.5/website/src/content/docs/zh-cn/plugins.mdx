@@ -19,8 +19,7 @@ socket 访问。插件负责自己的实现语言、依赖、文件和持久状�
 没有单独的插件 SDK,也没有受限的命令集。整个 Herdr CLI 就是插件 API:
 [CLI 参考](/zh-cn/docs/cli-reference/)中的每条命令插件都能用,你自己能以
 `herdr ...` 运行的任何东西,插件也能运行。大多数插件应通过指向运行中
-Herdr 二进制的 `HERDR_BIN_PATH` 调用 Herdr,这样插件在 Unix socket 和
-Windows 命名管道之间保持可移植。想自己发送原始 JSON 请求时,使用
+Herdr 二进制的 `HERDR_BIN_PATH` 调用 Herdr。想自己发送原始 JSON 请求时,使用
 [socket API](/zh-cn/docs/socket-api/)。
 
 运行时动作注册和非终端的原生插件 UI 不在插件 v1 范围内。动作、事件钩子、
@@ -53,7 +52,7 @@ name = "Layout"
 version = "0.1.0"
 min_herdr_version = "0.7.0"
 description = "Apply project layouts"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[build]]
 command = ["npm", "ci"]
@@ -99,7 +98,7 @@ ASCII 字母、数字、冒号、下划线和连字符,但不能用点。每种 
 必须唯一。当需要全局唯一名称时,Herdr 会把动作 id 限定为
 `plugin.id.action` 的形式。
 
-用 `platforms = ["linux", "macos", "windows"]` 声明插件可以运行的平台。
+用 `platforms = ["linux", "macos"]` 声明插件可以运行的平台。
 构建命令、启动钩子、动作、事件钩子、窗格和链接处理器也可以声明自己的
 `platforms`;条目级的 platforms 覆盖顶层列表。没有顶层 `platforms` 的本地
 插件在链接时会给出警告。
@@ -124,7 +123,7 @@ name = "Workspace Tools"
 version = "0.1.0"
 min_herdr_version = "0.7.0"
 description = "Small workspace helpers"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[actions]]
 id = "list-workspaces"
@@ -150,7 +149,7 @@ process.exit(result.status ?? 1);
 ```
 
 这个示例用了 Node,但插件本身完全不要求 Node。清单可以启动 Bash、
-PowerShell、Python、Rust、Go、Lua、Bun 或用户机器上可用的任何其他命令。
+Python、Rust、Go、Lua、Bun 或用户机器上可用的任何其他命令。
 
 ## 安装与链接
 
@@ -254,10 +253,8 @@ Herdr 恢复会话且 API socket 就绪后,会为每个已启用插件运行一�
 聚焦窗格、worktree、智能体、选中文本、点击的 URL 和链接处理器字段。
 shell 插件可以从各个环境变量读取常用 id,或解析上下文 JSON 获取完整结构。
 
-当插件需要从 Node、PowerShell、Bash 或其他运行时可移植地调用 Herdr 时,
-使用 `HERDR_BIN_PATH`。`HERDR_SOCKET_PATH` 背后的原始 socket 传输是
-操作系统相关的: Unix 客户端连接 Unix socket 路径,Windows 客户端连接
-命名管道。通过 `HERDR_BIN_PATH` 的 CLI 调用可以避开这种传输差异。可用
+当插件需要从 Node、Bash 或其他运行时可移植地调用 Herdr 时,
+使用 `HERDR_BIN_PATH`。`HERDR_SOCKET_PATH` 指向 Unix 域 socket。可用
 命令见 [CLI 参考](/zh-cn/docs/cli-reference/),原始请求结构见
 [socket API](/zh-cn/docs/socket-api/)。
 
@@ -292,11 +289,6 @@ split、tab、zoomed 和 overlay 插件窗格打开后就是普通的 Herdr 窗�
 其进程不会收到 `HERDR_PANE_ID`;底层平铺窗格仍可通过 `HERDR_PLUGIN_CONTEXT_JSON` 获取。
 在 Settings、复制模式或其他 Herdr 模态界面打开时尝试打开弹窗会返回 `ui_busy`;启动成功后,`plugin.pane.open` 返回 `ok`。
 
-在 Windows 上,构建命令、动作命令和事件命令会在裸命令位于 `PATH` 上时
-解析常见的 `PATHEXT` shim,比如 `npm.cmd`、`bun.cmd` 和 `pnpm.cmd`。
-窗格命令使用 Herdr 常规的 Windows 窗格启动器,仍然必须是有效的 Windows
-argv 命令。
-
 ## 按键绑定
 
 把某个键绑定到已安装的插件动作:
@@ -320,7 +312,7 @@ description = "apply layout"
 `link_handler_id`;shell 插件也可以读取 `HERDR_PLUGIN_CLICKED_URL` 和
 `HERDR_PLUGIN_LINK_HANDLER_ID`。每个插件内的处理器按清单顺序检查。
 
-只有启用 `ui.mouse_capture` 时，点击链接才会调用插件。匹配的处理器先执行，启动失败会显示错误并停止。没有匹配处理器时，只有 HTTP(S) 链接会在外部打开。关闭捕获后，外层终端使用自己的快捷键和警告处理显式超链接。Windows Terminal URL 检测的注意事项见[鼠标操作](/zh-cn/docs/quick-start/#使用鼠标)。
+只有启用 `ui.mouse_capture` 时，点击链接才会调用插件。匹配的处理器先执行，启动失败会显示错误并停止。没有匹配处理器时，只有 HTTP(S) 链接会在外部打开。关闭捕获后，外层终端使用自己的快捷键和警告处理显式超链接。
 
 ## 存储
 

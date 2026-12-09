@@ -20,10 +20,7 @@ use walkdir::WalkDir;
 pub fn expand(path: &str) -> PathBuf {
     if path == "~" {
         crate::platform::home()
-    } else if let Some(rest) = path
-        .strip_prefix("~/")
-        .or_else(|| path.strip_prefix("~\\").filter(|_| cfg!(windows)))
-    {
+    } else if let Some(rest) = path.strip_prefix("~/") {
         crate::platform::home().join(rest)
     } else {
         PathBuf::from(path)

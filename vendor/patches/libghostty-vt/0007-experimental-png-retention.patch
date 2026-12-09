@@ -457,7 +457,7 @@ index e411bafe..c841c48d 100644
 
 +        // Only whole, uncompressed base RGBA files qualify. The host must
 +        // verify the descriptor size and create an immutable private snapshot.
-+        if (comptime builtin.os.tag != .windows and builtin.os.tag != .wasi and builtin.os.tag != .freestanding) {
++        if (comptime builtin.os.tag != .wasi and builtin.os.tag != .freestanding) {
 +            if (self.snapshot_file) |hook| {
 +                if (nativeFileExpectedLen(t)) |expected| {
 +                    if (try self.trySnapshotFile(hook, .{ .fd = @intCast(file.handle), .expected_len = expected })) return;

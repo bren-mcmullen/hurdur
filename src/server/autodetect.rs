@@ -47,23 +47,6 @@ pub fn is_server_listening() -> io::Result<bool> {
 
 /// Checks whether a herdr server is listening at a specific socket path.
 fn is_server_listening_at(socket_path: &Path) -> io::Result<bool> {
-    #[cfg(windows)]
-    {
-        match crate::platform::probe_local_server(socket_path) {
-            Ok(()) => Ok(true),
-            Err(err)
-                if matches!(
-                    err.kind(),
-                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-                ) =>
-            {
-                Ok(false)
-            }
-            Err(err) => Err(err),
-        }
-    }
-
-    #[cfg(not(windows))]
     {
         if !socket_path.exists() {
             return Ok(false);
@@ -100,56 +83,6 @@ fn is_server_listening_at(socket_path: &Path) -> io::Result<bool> {
 
 fn read_server_status() -> io::Result<Option<crate::api::RuntimeStatus>> {
     crate::api::read_runtime_status_at(&crate::api::socket_path(), STATUS_REQUEST_TIMEOUT)
-}
-
-#[cfg(windows)]
-fn client_protocol_accepts_hello(socket_path: &Path) -> io::Result<bool> {
-    if !socket_path.exists() {
-        return Ok(false);
-    }
-
-    let mut stream = match crate::ipc::connect_local_stream(socket_path) {
-        Ok(stream) => stream,
-        Err(err)
-            if matches!(
-                err.kind(),
-                io::ErrorKind::ConnectionRefused
-                    | io::ErrorKind::NotFound
-                    | io::ErrorKind::TimedOut
-                    | io::ErrorKind::WouldBlock
-            ) =>
-        {
-            return Ok(false);
-        }
-        Err(err) => return Err(err),
-    };
-
-    let hello = crate::protocol::ClientMessage::TerminalHello {
-        version: crate::protocol::PROTOCOL_VERSION,
-        cols: 80,
-        rows: 24,
-        cell_width_px: 0,
-        cell_height_px: 0,
-        pixel_mouse: false,
-    };
-
-    match crate::protocol::write_message(&mut stream, &hello) {
-        Ok(()) => Ok(true),
-        Err(crate::protocol::FramingError::Io(err))
-            if matches!(
-                err.kind(),
-                io::ErrorKind::ConnectionRefused
-                    | io::ErrorKind::NotFound
-                    | io::ErrorKind::TimedOut
-                    | io::ErrorKind::WouldBlock
-                    | io::ErrorKind::BrokenPipe
-                    | io::ErrorKind::ConnectionReset
-            ) =>
-        {
-            Ok(false)
-        }
-        Err(err) => Err(io::Error::other(err.to_string())),
-    }
 }
 
 fn validate_running_server_compatibility(saved_federation: bool) -> io::Result<()> {
@@ -263,13 +196,6 @@ pub fn wait_for_server_socket(socket_path: &Path, timeout: Duration) -> io::Resu
     let deadline = std::time::Instant::now() + timeout;
 
     while std::time::Instant::now() < deadline {
-        #[cfg(windows)]
-        if client_protocol_accepts_hello(socket_path)? {
-            info!(path = %socket_path.display(), "server client protocol ready");
-            return Ok(());
-        }
-
-        #[cfg(not(windows))]
         if is_server_listening_at(socket_path)? {
             info!(path = %socket_path.display(), "server socket ready");
             return Ok(());
@@ -342,71 +268,6 @@ pub fn auto_detect_launch(saved_federation: bool) -> io::Result<()> {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
-
-#[cfg(all(test, windows))]
-mod windows_tests {
-    use super::*;
-    use interprocess::local_socket::{prelude::*, GenericNamespaced, ListenerOptions};
-    use interprocess::os::windows::local_socket::ListenerOptionsExt as _;
-    use interprocess::os::windows::security_descriptor::SecurityDescriptor;
-
-    #[test]
-    fn reachability_distinguishes_denied_silent_busy_and_absent_pipes() {
-        let path =
-            std::env::temp_dir().join(format!("herdr-startup-probe-{}.sock", std::process::id()));
-        let name = path.to_string_lossy();
-        let denied = ListenerOptions::new()
-            .name(name.to_ns_name::<GenericNamespaced>().unwrap())
-            .security_descriptor(
-                SecurityDescriptor::deserialize(
-                    &widestring::U16CString::from_str("D:P(A;;GA;;;SY)").unwrap(),
-                )
-                .unwrap(),
-            )
-            .create_sync()
-            .unwrap();
-        assert_eq!(
-            is_server_listening_at(&path).unwrap_err().kind(),
-            io::ErrorKind::PermissionDenied
-        );
-        drop(denied);
-        // A real listener that never answers the status API is still present:
-        // automatic startup must not replace it just because it is unresponsive.
-        let silent = crate::ipc::bind_local_listener(&path).unwrap();
-        assert!(is_server_listening_at(&path).unwrap());
-        drop(silent);
-        let busy = crate::ipc::bind_local_listener(&path).unwrap();
-        let occupied = crate::ipc::connect_local_stream(&path).unwrap();
-        let start_probe = || {
-            let probe_path = path.clone();
-            let (result_tx, result_rx) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                let _ = result_tx.send(is_server_listening_at(&probe_path));
-            });
-            result_rx
-        };
-        assert_eq!(
-            start_probe()
-                .recv_timeout(Duration::from_secs(5))
-                .expect("an occupied pipe must not block startup")
-                .unwrap_err()
-                .kind(),
-            io::ErrorKind::TimedOut
-        );
-        let retry = start_probe();
-        assert!(matches!(
-            retry.recv_timeout(Duration::from_millis(50)),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
-        ));
-        let accepted = busy.accept().unwrap();
-        assert!(retry.recv_timeout(Duration::from_secs(5)).unwrap().unwrap());
-        drop(accepted);
-        drop(occupied);
-        drop(busy);
-        assert!(!is_server_listening_at(&path).unwrap());
-        std::fs::remove_file(path).unwrap();
-    }
-}
 
 #[cfg(all(test, unix))]
 mod tests {

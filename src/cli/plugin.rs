@@ -988,10 +988,7 @@ fn print_install_preview(
         let support = if build_platform_supported(&build.platforms, &plugin.platforms) {
             String::new()
         } else {
-            format!(
-                " (skipped on {})",
-                plugin_platform_name(current_plugin_platform())
-            )
+            format!(" (skipped on {})", std::env::consts::OS)
         };
         eprintln!("    build{}: {}", support, build.command.join(" "));
     }
@@ -1287,18 +1284,8 @@ fn build_platform_supported(
 fn current_plugin_platform() -> PluginPlatform {
     if cfg!(target_os = "linux") {
         PluginPlatform::Linux
-    } else if cfg!(target_os = "macos") {
-        PluginPlatform::Macos
     } else {
-        PluginPlatform::Windows
-    }
-}
-
-fn plugin_platform_name(platform: PluginPlatform) -> &'static str {
-    match platform {
-        PluginPlatform::Linux => "linux",
-        PluginPlatform::Macos => "macos",
-        PluginPlatform::Windows => "windows",
+        PluginPlatform::Macos
     }
 }
 

@@ -533,8 +533,6 @@ mod tests {
 
     #[cfg(unix)]
     const MULTILINE_COMMAND: &str = "printf 'old\\nfinal\\n'";
-    #[cfg(windows)]
-    const MULTILINE_COMMAND: &str = "echo old & echo final";
 
     #[cfg(unix)]
     const OVER_CAP_COMMAND: &str = "head -c 5000 /dev/zero | tr '\\0' x; printf '\\nREADY\\n'";

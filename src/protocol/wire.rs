@@ -124,33 +124,15 @@ pub struct ClientMouseGeometry {
     pub height_px: u32,
 }
 
-#[cfg(any(windows, test))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClientInputEvent {
-    Key {
-        code: ClientKeyCode,
-        modifiers: u8,
-        kind: ClientKeyKind,
-        repeat_count: u16,
-        generated_text: Option<String>,
-        source: ClientKeySource,
-    },
-    TextCommit(String),
-    Mouse {
-        kind: ClientMouseKind,
-        column: u16,
-        row: u16,
-        modifiers: u8,
-    },
-    Paste {
-        text: String,
-    },
-    FocusGained,
-    FocusLost,
-    HostDefaultColor {
-        kind: ClientHostDefaultColorKind,
-        color: ClientHostColor,
-    },
+/// Optional input metadata in the generation-1 pane key codec.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LegacyKeyRecord {
+    pub key_down: bool,
+    pub repeat_count: u16,
+    pub virtual_key_code: u16,
+    pub virtual_scan_code: u16,
+    pub unicode: u16,
+    pub control_key_state: u32,
 }
 
 /// Pane-domain input after the client has classified and consumed shell actions.
@@ -168,7 +150,7 @@ pub enum ClientPaneInputEvent {
         generated_text: Option<String>,
         tracks_release: bool,
         physical_key_id: Option<u32>,
-        windows_record: Option<crate::input::WindowsKeyRecord>,
+        legacy_record: Option<LegacyKeyRecord>,
     },
     TextCommit(String),
     Mouse {
@@ -179,18 +161,6 @@ pub enum ClientPaneInputEvent {
         lines: u16,
     },
     Paste(String),
-}
-
-#[cfg(any(windows, test))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ClientKeySource {
-    Synthesized,
-    Vt {
-        bytes: Vec<u8>,
-    },
-    WindowsConsole {
-        record: crate::input::WindowsKeyRecord,
-    },
 }
 
 impl ClientKeyKind {
@@ -314,7 +284,6 @@ impl ClientPaneInputEvent {
     pub(crate) fn from_terminal_key(key: crate::input::TerminalKey) -> Option<Self> {
         let tracks_release = key.generated_text.is_none() || key.has_physical_identity();
         let physical_key_id = key.physical_key_id();
-        let windows_record = key.windows_record();
         Some(Self::Key {
             code: ClientKeyCode::from_crossterm(key.code)?,
             modifiers: key.modifiers.bits(),
@@ -324,18 +293,11 @@ impl ClientPaneInputEvent {
             generated_text: key.generated_text,
             tracks_release,
             physical_key_id,
-            windows_record,
+            legacy_record: None,
         })
     }
 
     pub(crate) fn to_raw_input_event(&self) -> crate::raw_input::RawInputEvent {
-        self.to_raw_input_event_with_windows_source(cfg!(any(windows, test)))
-    }
-
-    fn to_raw_input_event_with_windows_source(
-        &self,
-        attach_windows_source: bool,
-    ) -> crate::raw_input::RawInputEvent {
         match self {
             Self::Key {
                 code,
@@ -345,7 +307,7 @@ impl ClientPaneInputEvent {
                 shifted_codepoint,
                 generated_text,
                 tracks_release,
-                windows_record,
+                legacy_record,
                 ..
             } => {
                 let mut key = crate::input::TerminalKey::new(
@@ -356,18 +318,10 @@ impl ClientPaneInputEvent {
                 .with_repeat_count(*repeat_count)
                 .with_generated_text(generated_text.clone())
                 .with_physical_identity_hint(*tracks_release && generated_text.is_some())
-                .with_windows_composition_hint(*windows_record);
+                .with_composition_hint(legacy_record.map(|record| record.unicode));
                 if let Some(shifted_codepoint) = shifted_codepoint {
                     key = key.with_shifted_codepoint(*shifted_codepoint);
                 }
-                #[cfg(any(windows, test))]
-                if attach_windows_source {
-                    if let Some(record) = windows_record {
-                        key = key.with_windows_record(*record);
-                    }
-                }
-                #[cfg(not(any(windows, test)))]
-                let _ = (attach_windows_source, windows_record);
                 crate::raw_input::RawInputEvent::Key(key)
             }
             Self::TextCommit(text) => {
@@ -391,67 +345,6 @@ impl ClientPaneInputEvent {
                 })
             }
             Self::Paste(text) => crate::raw_input::RawInputEvent::Paste(text.clone()),
-        }
-    }
-}
-
-#[cfg(any(windows, test))]
-impl ClientInputEvent {
-    pub(crate) fn to_raw_input_event(&self) -> crate::raw_input::RawInputEvent {
-        match self {
-            Self::Key {
-                code,
-                modifiers,
-                kind,
-                repeat_count,
-                generated_text,
-                source,
-            } => {
-                let mut key = crate::input::TerminalKey::new(
-                    code.to_crossterm(),
-                    crossterm::event::KeyModifiers::from_bits_truncate(*modifiers),
-                )
-                .with_generated_text(generated_text.clone());
-                key = match source {
-                    ClientKeySource::Synthesized => key,
-                    ClientKeySource::Vt { bytes } => key.with_vt_bytes(bytes.clone()),
-                    ClientKeySource::WindowsConsole { record } => key.with_windows_record(*record),
-                };
-                key = key
-                    .with_repeat_count(*repeat_count)
-                    .with_kind(kind.to_crossterm());
-                crate::raw_input::RawInputEvent::Key(key)
-            }
-            Self::TextCommit(text) => {
-                crate::raw_input::RawInputEvent::Text(crate::input::TextCommit::new(text.clone()))
-            }
-            Self::Mouse {
-                kind,
-                column,
-                row,
-                modifiers,
-            } => crate::raw_input::RawInputEvent::Mouse(crossterm::event::MouseEvent {
-                kind: kind.to_crossterm(),
-                column: *column,
-                row: *row,
-                modifiers: crossterm::event::KeyModifiers::from_bits_truncate(*modifiers),
-            }),
-            Self::Paste { text } => crate::raw_input::RawInputEvent::Paste(text.clone()),
-            Self::FocusGained => crate::raw_input::RawInputEvent::OuterFocusGained,
-            Self::FocusLost => crate::raw_input::RawInputEvent::OuterFocusLost,
-            Self::HostDefaultColor { kind, color } => {
-                crate::raw_input::RawInputEvent::HostDefaultColor {
-                    kind: match kind {
-                        ClientHostDefaultColorKind::Foreground => {
-                            crate::terminal_theme::DefaultColorKind::Foreground
-                        }
-                        ClientHostDefaultColorKind::Background => {
-                            crate::terminal_theme::DefaultColorKind::Background
-                        }
-                    },
-                    color: (*color).into(),
-                }
-            }
         }
     }
 }
@@ -2113,8 +2006,8 @@ mod tests {
     }
 
     #[test]
-    fn client_shell_pane_input_roundtrips_semantic_and_windows_keys() {
-        let windows_record = crate::input::WindowsKeyRecord {
+    fn client_shell_pane_input_roundtrips_semantic_and_legacy_keys() {
+        let legacy_record = LegacyKeyRecord {
             key_down: true,
             repeat_count: 1,
             virtual_key_code: 0x37,
@@ -2134,7 +2027,7 @@ mod tests {
                     generated_text: None,
                     tracks_release: true,
                     physical_key_id: None,
-                    windows_record: None,
+                    legacy_record: None,
                 },
                 ClientPaneInputEvent::Key {
                     code: ClientKeyCode::Char('7'),
@@ -2145,7 +2038,7 @@ mod tests {
                     generated_text: None,
                     tracks_release: true,
                     physical_key_id: Some(0x08),
-                    windows_record: Some(windows_record),
+                    legacy_record: Some(legacy_record),
                 },
             ],
         };
@@ -2168,15 +2061,15 @@ mod tests {
         assert_eq!(semantic.shifted_codepoint, Some('L' as u32));
         assert_eq!(semantic.kind, crossterm::event::KeyEventKind::Release);
         let crate::raw_input::RawInputEvent::Key(key) = events[1].to_raw_input_event() else {
-            panic!("expected Windows key");
+            panic!("expected legacy key");
         };
         assert_eq!(key.code, crossterm::event::KeyCode::Char('7'));
         assert_eq!(key.modifiers, crossterm::event::KeyModifiers::CONTROL);
-        assert_eq!(key.windows_record(), Some(windows_record));
+        assert!(!key.is_composing());
     }
 
     #[test]
-    fn client_shell_pane_input_reconstructs_windows_dead_key_without_native_source() {
+    fn client_shell_pane_input_reconstructs_dead_key_from_legacy_record() {
         let event = ClientPaneInputEvent::Key {
             code: ClientKeyCode::Char('6'),
             modifiers: crossterm::event::KeyModifiers::SHIFT.bits(),
@@ -2186,7 +2079,7 @@ mod tests {
             generated_text: None,
             tracks_release: true,
             physical_key_id: Some(0x07),
-            windows_record: Some(crate::input::WindowsKeyRecord {
+            legacy_record: Some(LegacyKeyRecord {
                 key_down: true,
                 repeat_count: 1,
                 virtual_key_code: 0x36,
@@ -2195,61 +2088,11 @@ mod tests {
                 control_key_state: 0x0030,
             }),
         };
-        let crate::raw_input::RawInputEvent::Key(key) =
-            event.to_raw_input_event_with_windows_source(false)
-        else {
+        let crate::raw_input::RawInputEvent::Key(key) = event.to_raw_input_event() else {
             panic!("pane dead key should remain a key");
         };
-        assert!(key.is_windows_dead_key());
-        assert_eq!(key.windows_record(), None);
+        assert!(key.is_composing());
         assert!(crate::pane::test_encode_key_for_app(b"\x1b[>1u", key).is_empty());
-    }
-
-    #[tokio::test]
-    async fn client_shell_remote_altgr_dead_key_emits_only_composed_text() {
-        // Spanish ISO AltGr+4, then Space, captured in #3948:
-        // https://github.com/herdrdev/herdr/issues/3948#issuecomment-5633222390
-        let records = [
-            ('4', ClientKeyKind::Press, 52, 5, 0, 9),
-            ('4', ClientKeyKind::Release, 52, 5, 0, 9),
-            ('~', ClientKeyKind::Press, 32, 57, 126, 0),
-            (' ', ClientKeyKind::Release, 32, 57, 32, 0),
-        ];
-        let (runtime, _rx) = crate::terminal::TerminalRuntime::test_with_channel(80, 24);
-        let mut output = Vec::new();
-        for (ch, kind, virtual_key_code, virtual_scan_code, unicode, control_key_state) in records {
-            let event = ClientInputEvent::Key {
-                code: ClientKeyCode::Char(ch),
-                modifiers: 0,
-                kind,
-                repeat_count: 1,
-                generated_text: None,
-                source: ClientKeySource::WindowsConsole {
-                    record: crate::input::WindowsKeyRecord {
-                        key_down: kind == ClientKeyKind::Press,
-                        repeat_count: 1,
-                        virtual_key_code,
-                        virtual_scan_code,
-                        unicode,
-                        control_key_state,
-                    },
-                },
-            };
-            let crate::raw_input::RawInputEvent::Key(key) = event.to_raw_input_event() else {
-                panic!("captured input should remain a key");
-            };
-            let pane_event = ClientPaneInputEvent::from_terminal_key(key).expect("pane key");
-            let crate::raw_input::RawInputEvent::Key(key) =
-                pane_event.to_raw_input_event_with_windows_source(false)
-            else {
-                panic!("remote input should remain a key");
-            };
-            let bytes = runtime.encode_terminal_key(key);
-            let expected: &[u8] = if ch == '~' { b"~" } else { b"" };
-            assert_eq!(bytes, expected, "captured {ch:?} {kind:?}");
-            output.extend(bytes);
-        }
-        assert_eq!(output, b"~", "dead key must not insert its base character");
     }
 
     #[test]
@@ -2259,14 +2102,7 @@ mod tests {
             crossterm::event::KeyModifiers::SHIFT,
         )
         .with_generated_text(Some("/".into()))
-        .with_windows_record(crate::input::WindowsKeyRecord {
-            key_down: true,
-            repeat_count: 1,
-            virtual_key_code: 0x37,
-            virtual_scan_code: 0x08,
-            unicode: '/' as u16,
-            control_key_state: 0,
-        });
+        .with_physical_key(8);
         let event = ClientPaneInputEvent::from_terminal_key(key).expect("semantic pane key");
         assert!(matches!(
             event,

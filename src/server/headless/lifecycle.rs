@@ -231,14 +231,6 @@ impl HeadlessServer {
         info!("live handoff completed; old server exiting");
     }
 
-    #[cfg(not(unix))]
-    pub(super) fn perform_live_handoff(
-        &mut self,
-        _params: crate::api::schema::ServerLiveHandoffParams,
-    ) -> io::Result<()> {
-        Err(io::Error::other("live handoff is only supported on Unix"))
-    }
-
     #[cfg(unix)]
     fn restore_public_sockets_after_failed_handoff(&mut self) -> io::Result<()> {
         let api_tx = self
@@ -298,8 +290,6 @@ impl HeadlessServer {
             .nudge_child_redraw_after_handoff();
     }
 
-    #[cfg(not(unix))]
-    pub(super) fn nudge_handoff_panes_on_first_client_attach(&mut self) {}
     /// Initiates graceful shutdown.
     pub(super) fn initiate_shutdown(&mut self) {
         if self.shutting_down {

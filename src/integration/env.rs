@@ -77,11 +77,6 @@ pub(crate) fn devin_dir() -> io::Result<PathBuf> {
         return expand_tilde_path(PathBuf::from(value)).map(|path| path.join("devin"));
     }
 
-    #[cfg(windows)]
-    if let Some(value) = std::env::var_os("APPDATA").filter(|value| !value.is_empty()) {
-        return Ok(PathBuf::from(value).join("devin"));
-    }
-
     Ok(home_dir()?.join(".config").join("devin"))
 }
 
@@ -158,20 +153,6 @@ pub(crate) fn hermes_dir() -> io::Result<PathBuf> {
         return expand_tilde_path(PathBuf::from(value));
     }
 
-    #[cfg(windows)]
-    {
-        let explicit_home = std::env::var_os("HOME").filter(|value| !value.is_empty());
-        let profile = std::env::var_os("USERPROFILE").filter(|value| !value.is_empty());
-        if let Some(home) = explicit_home.filter(|home| profile.as_ref() != Some(home)) {
-            return Ok(PathBuf::from(home).join(".hermes"));
-        }
-        if let Some(local_app_data) =
-            std::env::var_os("LOCALAPPDATA").filter(|value| !value.is_empty())
-        {
-            return Ok(PathBuf::from(local_app_data).join("hermes"));
-        }
-    }
-
     Ok(home_dir()?.join(".hermes"))
 }
 
@@ -225,21 +206,6 @@ pub(crate) fn home_dir() -> io::Result<PathBuf> {
         return Ok(PathBuf::from(home));
     }
 
-    #[cfg(windows)]
-    {
-        if let Some(profile) = std::env::var_os("USERPROFILE").filter(|value| !value.is_empty()) {
-            return Ok(PathBuf::from(profile));
-        }
-        if let (Some(drive), Some(path)) = (
-            std::env::var_os("HOMEDRIVE").filter(|value| !value.is_empty()),
-            std::env::var_os("HOMEPATH").filter(|value| !value.is_empty()),
-        ) {
-            let mut home = PathBuf::from(drive);
-            home.push(path);
-            return Ok(home);
-        }
-    }
-
     Err(io::Error::other(
         "home directory is not set; cannot locate home directory",
     ))
@@ -248,31 +214,18 @@ pub(crate) fn home_dir() -> io::Result<PathBuf> {
 #[cfg(test)]
 pub(crate) struct IntegrationEnvLock {
     _guard: MutexGuard<'static, ()>,
-    #[cfg(windows)]
-    appdata: Option<std::ffi::OsString>,
 }
 
 #[cfg(test)]
 impl Drop for IntegrationEnvLock {
-    fn drop(&mut self) {
-        #[cfg(windows)]
-        if let Some(appdata) = self.appdata.take() {
-            std::env::set_var("APPDATA", appdata);
-        } else {
-            std::env::remove_var("APPDATA");
-        }
-    }
+    fn drop(&mut self) {}
 }
 
 #[cfg(test)]
 pub(crate) fn integration_env_lock() -> IntegrationEnvLock {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     let guard = LOCK.get_or_init(|| Mutex::new(())).lock().unwrap();
-    IntegrationEnvLock {
-        _guard: guard,
-        #[cfg(windows)]
-        appdata: std::env::var_os("APPDATA"),
-    }
+    IntegrationEnvLock { _guard: guard }
 }
 
 #[cfg(test)]

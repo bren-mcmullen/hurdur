@@ -725,7 +725,6 @@ mod tests {
             assert!(completed.load(Ordering::Acquire));
             assert!(!supervisors.record_status(&endpoint_id, generation, status, now));
             peer.set_nonblocking(true).unwrap();
-            // Windows interprocess drops flush through its background linger pool.
             let deadline = Instant::now() + Duration::from_secs(2);
             loop {
                 if matches!(

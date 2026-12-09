@@ -41,24 +41,6 @@ pub fn state_dir() -> PathBuf {
     platform_state_dir()
 }
 
-#[cfg(windows)]
-fn platform_config_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("APPDATA") {
-        return PathBuf::from(dir).join(app_dir_name());
-    }
-    if let Ok(profile) = std::env::var("USERPROFILE") {
-        return PathBuf::from(profile)
-            .join("AppData")
-            .join("Roaming")
-            .join(app_dir_name());
-    }
-    if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home).join(format!(".config/{}", app_dir_name()));
-    }
-    std::env::temp_dir().join(app_dir_name())
-}
-
-#[cfg(not(windows))]
 fn platform_config_dir() -> PathBuf {
     if let Ok(home) = std::env::var("HOME") {
         PathBuf::from(home).join(format!(".config/{}", app_dir_name()))
@@ -67,24 +49,6 @@ fn platform_config_dir() -> PathBuf {
     }
 }
 
-#[cfg(windows)]
-fn platform_state_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("LOCALAPPDATA") {
-        return PathBuf::from(dir).join(app_dir_name());
-    }
-    if let Ok(profile) = std::env::var("USERPROFILE") {
-        return PathBuf::from(profile)
-            .join("AppData")
-            .join("Local")
-            .join(app_dir_name());
-    }
-    if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home).join(format!(".local/state/{}", app_dir_name()));
-    }
-    std::env::temp_dir().join(format!("{}-state", app_dir_name()))
-}
-
-#[cfg(not(windows))]
 fn platform_state_dir() -> PathBuf {
     if let Ok(home) = std::env::var("HOME") {
         PathBuf::from(home).join(format!(".local/state/{}", app_dir_name()))
@@ -1146,11 +1110,11 @@ mouse_capture = false
 
     #[test]
     fn normalize_utf8_bom_recovers_from_a_displaced_mid_file_bom() {
-        let content = "onboarding = false\n\u{feff}[terminal]\ndefault_shell = \"pwsh.exe\"\n";
+        let content = "onboarding = false\n\u{feff}[terminal]\ndefault_shell = \"fish\"\n";
         let normalized = normalize_utf8_bom(content);
         assert_eq!(
             normalized,
-            "onboarding = false\n[terminal]\ndefault_shell = \"pwsh.exe\"\n"
+            "onboarding = false\n[terminal]\ndefault_shell = \"fish\"\n"
         );
         assert!(normalized.parse::<toml::Value>().is_ok());
     }
@@ -1185,7 +1149,7 @@ mouse_capture = false
         ));
         std::fs::write(
             &path,
-            b"onboarding = false\n\xEF\xBB\xBF[terminal]\ndefault_shell = \"pwsh.exe\"\n",
+            b"onboarding = false\n\xEF\xBB\xBF[terminal]\ndefault_shell = \"fish\"\n",
         )
         .unwrap();
         std::env::set_var(CONFIG_PATH_ENV_VAR, &path);
@@ -1196,6 +1160,6 @@ mouse_capture = false
         let _ = std::fs::remove_file(path);
 
         assert!(loaded.diagnostics.is_empty(), "{:?}", loaded.diagnostics);
-        assert_eq!(loaded.config.terminal.default_shell, "pwsh.exe");
+        assert_eq!(loaded.config.terminal.default_shell, "fish");
     }
 }

@@ -2,7 +2,7 @@
 // managed by herdr; reinstalling or updating the integration overwrites this file.
 // add custom hooks/plugins beside this file instead of editing it.
 // HERDR_INTEGRATION_ID=omp
-// HERDR_INTEGRATION_VERSION=10
+// HERDR_INTEGRATION_VERSION=11
 // @ts-nocheck
 
 import net from "node:net";
@@ -10,8 +10,6 @@ import path from "node:path";
 
 const HERDR_ENV = process.env.HERDR_ENV;
 const socketPath = process.env.HERDR_SOCKET_PATH;
-const socketEndpoint =
-  process.platform === "win32" && socketPath ? `\\\\.\\pipe\\${socketPath}` : socketPath;
 const paneId = process.env.HERDR_PANE_ID;
 const source = "herdr:omp";
 // OMP marks every shell it spawns with OMPCODE=1. A nested `omp` launched from
@@ -43,7 +41,7 @@ function sendRequestAttempt(request: unknown, timeoutMs: number): Promise<boolea
       resolve(delivered);
     };
 
-    const socket = net.createConnection(socketEndpoint!);
+    const socket = net.createConnection(socketPath!);
     socket.on("error", () => finish(false));
     socket.on("connect", () => socket.write(`${JSON.stringify(request)}\n`));
     socket.on("data", () => finish(true));
@@ -92,7 +90,7 @@ function nextReportSeq(): number {
 export function isAbsoluteSessionPath(file: unknown): file is string {
   return (
     typeof file === "string" &&
-    (path.posix.isAbsolute(file) || path.win32.isAbsolute(file))
+    path.isAbsolute(file)
   );
 }
 

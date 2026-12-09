@@ -94,17 +94,10 @@ pub fn build(b: *std.Build) !void {
         lib.root_module.pic = true;
     }
 
-    if (target.result.os.tag != .windows) {
+    {
         try flags.appendSlice(b.allocator, &.{
             "-fmath-errno",
             "-fno-exceptions",
-        });
-    } else if (target.result.abi == .msvc) {
-        try flags.appendSlice(b.allocator, &.{
-            // -fno-autolink also drops UCRT's /alternatename fallback.
-            "-D_Avx2WmemEnabledWeakValue=_Avx2WmemEnabled",
-            "-fno-autolink",
-            "-fno-stack-protector",
         });
     }
 

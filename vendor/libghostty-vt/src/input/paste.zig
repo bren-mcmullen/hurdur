@@ -345,7 +345,7 @@ test "encode unbracketed newlines" {
     try testing.expectEqualStrings("", result[2]);
 }
 
-test "encode unbracketed windows-stye newline" {
+test "encode unbracketed CRLF newline" {
     const testing = std.testing;
     const data: []u8 = try testing.allocator.dupe(u8, "hello\r\nworld");
     defer testing.allocator.free(data);

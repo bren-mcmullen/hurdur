@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/043ec09f-4bdd-41d5-aee0-8fda6b83e267
 
 ## Hurdur fork setup
 
-On macOS or Linux, enable the pinned Agent Grid from a checkout of this fork. Use the fork’s `herdr` binary to run it.
+From this checkout on macOS or Linux, enable the pinned Agent Grid for the fork’s `herdr` binary. If you need that binary, install Zig 0.16.0 and run `cargo install --locked --path .` first.
 
 ```sh
 sh fork/agent-grid/install.sh --hurdur
@@ -49,13 +49,13 @@ sh fork/agent-grid/install.sh --hurdur
 
 Start or reattach Hurdur to see the pinned Agent Grid. The command also configures the MR, Artifacts, and Shortcut feeds. MRs use your existing `glab` login, with `gh` for GitHub PRs. Artifacts reads local Claude or Codex transcripts. Shortcut activates when the client has `SHORTCUT_API_TOKEN`. Append `--bren` for the 101-column Grid and sidebar colors. [Prerequisites and configuration](fork/README.md)
 
-## install
+## Install upstream Herdr
 
 ```bash
 curl -fsSL https://herdr.dev/install.sh | sh
 ```
 
-or `brew install herdr` · `mise use -g herdr` · windows: `powershell -ExecutionPolicy Bypass -c "irm https://herdr.dev/install.ps1 | iex"` · [endpoint-protected Windows](https://herdr.dev/docs/windows-beta/) · [binaries](https://github.com/herdrdev/herdr/releases)
+or `brew install herdr` · `mise use -g herdr` · [binaries](https://github.com/herdrdev/herdr/releases)
 
 then start it where the work lives:
 
@@ -82,8 +82,8 @@ if you are an ai agent helping with this repository, read [`AGENTS.md`](./AGENTS
 ## development
 
 ```bash
-git clone https://github.com/herdrdev/herdr
-cd herdr
+git clone https://github.com/bren-mcmullen/hurdur
+cd hurdur
 cargo build --release
 
 just test        # unit tests

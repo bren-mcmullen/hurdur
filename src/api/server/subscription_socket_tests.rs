@@ -96,7 +96,6 @@ impl Drop for SocketTest {
                 failures.push("subscription connection did not stop".into());
             }
         }
-        // Also remove Windows listener marker files, including after a setup failure.
         for path in self.paths.drain(..) {
             if let Err(error) = std::fs::remove_file(path) {
                 if error.kind() != io::ErrorKind::NotFound {
@@ -129,8 +128,6 @@ impl Client {
     }
 
     fn next_line(&mut self, deadline: Instant) -> Option<Value> {
-        // LocalStream recv timeouts are unsupported on Windows. Use the same bounded
-        // nonblocking/PeekNamedPipe reads as the API client, retaining partial JSON lines.
         loop {
             if let Some(end) = self.buffered.iter().position(|byte| *byte == b'\n') {
                 let line: Vec<_> = self.buffered.drain(..=end).collect();

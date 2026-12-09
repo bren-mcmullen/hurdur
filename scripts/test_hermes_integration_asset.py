@@ -54,7 +54,7 @@ class HermesIntegrationAssetTests(unittest.TestCase):
         environment = {
             "HERDR_ENV": "1",
             "HERDR_PANE_ID": "w1:p2",
-            "HERDR_BIN_PATH": "C:/bin/herdr.exe",
+            "HERDR_BIN_PATH": "/opt/bin/herdr",
         }
         with mock.patch.dict(module.os.environ, environment, clear=True):
             with mock.patch.object(module.subprocess, "run") as run:
@@ -63,16 +63,11 @@ class HermesIntegrationAssetTests(unittest.TestCase):
         command = run.call_args.args[0]
         self.assertEqual(
             command[:4],
-            ["C:/bin/herdr.exe", "pane", "report-agent-session", "w1:p2"],
+            ["/opt/bin/herdr", "pane", "report-agent-session", "w1:p2"],
         )
         self.assertIn("session-1", command)
         self.assertIn("resume", command)
         self.assertFalse(run.call_args.kwargs["check"])
-        if module.os.name == "nt":
-            self.assertEqual(
-                run.call_args.kwargs["creationflags"],
-                module.subprocess.CREATE_NO_WINDOW,
-            )
 
     def test_first_turn_recovers_resumed_session_identity(self):
         module = load_asset()

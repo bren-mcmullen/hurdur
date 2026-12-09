@@ -156,13 +156,7 @@ pub fn interactive_agent_executable(agent: Agent) -> &'static str {
         Agent::Claude => "claude",
         Agent::Codex => "codex",
         Agent::Gemini => "gemini",
-        Agent::Cursor => {
-            if cfg!(windows) {
-                "cursor-agent.cmd"
-            } else {
-                "cursor-agent"
-            }
-        }
+        Agent::Cursor => "cursor-agent",
         Agent::Devin => "devin",
         Agent::Antigravity => "agy",
         Agent::Cline => "cline",
@@ -424,13 +418,10 @@ fn wrapped_agent_name_from_runtime_argv(runtime: &str, argv: Option<&[String]>) 
     let runtime_name = normalized_agent_lookup_name(path_basename(runtime));
 
     match runtime_name.as_str() {
-        "node" => cursor_agent_name_from_bundled_node_argv(argv)
-            .or_else(|| script_arg_agent_name(argv, &["-e", "--eval", "-p", "--print"], &[])),
-        "bun" => script_arg_agent_name(argv, &["-e", "--eval", "-p", "--print"], &[]),
+        "node" | "bun" => script_arg_agent_name(argv, &["-e", "--eval", "-p", "--print"], &[]),
         name if is_python_runtime(name) => hermes_installer_agent_name(argv)
             .or_else(|| script_arg_agent_name(argv, &["-c"], &["-m"])),
         "sh" | "bash" | "zsh" | "fish" => script_arg_agent_name(argv, &["-c"], &[]),
-        "cmd" => windows_cmd_arg_agent_name(argv),
         "powershell" | "pwsh" => powershell_arg_agent_name(argv),
         "tmux" => None,
         _ => None,
@@ -509,54 +500,6 @@ from hermes_cli.main import main
 sys.argv[0] = re.sub(r'(-script\.pyw|\.exe)?$', '', sys.argv[0])
 sys.exit(main())
 ";
-
-fn cursor_agent_name_from_bundled_node_argv(argv: &[String]) -> Option<String> {
-    let (runtime_parent, runtime_name) = path_parent_and_basename(argv.first()?)?;
-    let (script_parent, script_name) = path_parent_and_basename(argv.get(1)?)?;
-    if !runtime_name.eq_ignore_ascii_case("node.exe")
-        || !script_name.eq_ignore_ascii_case("index.js")
-        || !runtime_parent.eq_ignore_ascii_case(script_parent)
-    {
-        return None;
-    }
-
-    let mut tail = runtime_parent
-        .rsplit(['/', '\\'])
-        .filter(|component| !component.is_empty());
-    let (Some(version), Some(versions), Some(package)) = (tail.next(), tail.next(), tail.next())
-    else {
-        return None;
-    };
-    (package.eq_ignore_ascii_case("cursor-agent")
-        && versions.eq_ignore_ascii_case("versions")
-        && !version.trim().is_empty())
-    .then(|| agent_label(Agent::Cursor).to_string())
-}
-
-fn path_parent_and_basename(path: &str) -> Option<(&str, &str)> {
-    let split = path.rfind(['/', '\\'])?;
-    let parent = path[..split].trim_end_matches(['/', '\\']);
-    let basename = &path[split + 1..];
-    (!parent.is_empty() && !basename.is_empty()).then_some((parent, basename))
-}
-
-fn windows_cmd_arg_agent_name(argv: &[String]) -> Option<String> {
-    let mut args = argv.iter().skip(1);
-    while let Some(arg) = args.next() {
-        let flag = arg.trim_matches('"').to_lowercase();
-        match flag.as_str() {
-            "/c" | "/k" => {
-                return args
-                    .next()
-                    .and_then(|command| command_text_agent_name(command))
-            }
-            "/d" | "/s" | "/q" | "/a" | "/u" | "/e:on" | "/e:off" | "/f:on" | "/f:off"
-            | "/v:on" | "/v:off" => continue,
-            _ => {}
-        }
-    }
-    None
-}
 
 fn powershell_arg_agent_name(argv: &[String]) -> Option<String> {
     let mut args = argv.iter().skip(1);
@@ -894,14 +837,8 @@ fn agent_name_from_basename(basename: &str) -> Option<String> {
 }
 
 fn normalized_agent_lookup_name(name: &str) -> String {
-    let mut name = name.trim().to_lowercase();
-    for suffix in [".exe", ".cmd", ".bat", ".ps1", ".js"] {
-        if name.ends_with(suffix) {
-            name.truncate(name.len() - suffix.len());
-            break;
-        }
-    }
-    name
+    let name = name.trim().to_lowercase();
+    name.strip_suffix(".js").unwrap_or(&name).to_string()
 }
 
 fn path_basename(path: &str) -> &str {
@@ -926,15 +863,7 @@ fn is_generic_runtime_or_shell(name: &str) -> bool {
     is_python_runtime(&name)
         || matches!(
             name.as_str(),
-            "sh" | "bash"
-                | "zsh"
-                | "fish"
-                | "tmux"
-                | "node"
-                | "bun"
-                | "cmd"
-                | "powershell"
-                | "pwsh"
+            "sh" | "bash" | "zsh" | "fish" | "tmux" | "node" | "bun" | "powershell" | "pwsh"
         )
 }
 
@@ -1004,9 +933,7 @@ mod tests {
         assert_eq!(identify_agent("mastracode"), Some(Agent::Mastracode));
         assert_eq!(identify_agent("mastra-code"), Some(Agent::Mastracode));
         assert_eq!(identify_agent("opencode"), Some(Agent::OpenCode));
-        assert_eq!(identify_agent("opencode.exe"), Some(Agent::OpenCode));
         assert_eq!(identify_agent("opencode2"), Some(Agent::OpenCode));
-        assert_eq!(identify_agent("opencode2.exe"), Some(Agent::OpenCode));
         assert_eq!(identify_agent("kimi"), Some(Agent::Kimi));
         assert_eq!(identify_agent("Kimi Code"), Some(Agent::Kimi));
         assert_eq!(identify_agent("kiro"), Some(Agent::Kiro));
@@ -1034,7 +961,7 @@ mod tests {
             Some(Agent::Muse)
         );
         assert_eq!(
-            identify_agent(r"C:\Users\user\muse-bin-0.2.1-R1215.1.exe"),
+            identify_agent("/Users/user/muse-bin-0.2.1-R1215.1"),
             Some(Agent::Muse)
         );
     }
@@ -1050,7 +977,7 @@ mod tests {
         assert_eq!(parse_agent_label("omp"), Some(Agent::Omp));
         assert_eq!(parse_agent_label("mastracode"), Some(Agent::Mastracode));
         assert_eq!(parse_agent_label("mastra code"), Some(Agent::Mastracode));
-        assert_eq!(parse_agent_label("opencode.exe"), Some(Agent::OpenCode));
+        assert_eq!(parse_agent_label("opencode"), Some(Agent::OpenCode));
         assert_eq!(parse_agent_label("copilot"), Some(Agent::GithubCopilot));
         assert_eq!(parse_agent_label("kimi-code"), Some(Agent::Kimi));
         assert_eq!(
@@ -1083,14 +1010,7 @@ mod tests {
             (Agent::Claude, "claude"),
             (Agent::Codex, "codex"),
             (Agent::Gemini, "gemini"),
-            (
-                Agent::Cursor,
-                if cfg!(windows) {
-                    "cursor-agent.cmd"
-                } else {
-                    "cursor-agent"
-                },
-            ),
+            (Agent::Cursor, { "cursor-agent" }),
             (Agent::Devin, "devin"),
             (Agent::Antigravity, "agy"),
             (Agent::Cline, "cline"),
@@ -1122,7 +1042,7 @@ mod tests {
         assert_eq!(parse_canonical_agent_label("claude-code"), None);
         assert_eq!(parse_canonical_agent_label("Pi"), None);
         assert_eq!(parse_canonical_agent_label(" pi "), None);
-        assert_eq!(parse_canonical_agent_label("opencode.exe"), None);
+        assert_eq!(parse_canonical_agent_label("opencode-alias"), None);
     }
 
     #[test]
@@ -1192,8 +1112,8 @@ mod tests {
         for argv in [
             vec!["node", "/home/user/.fnm/bin/qwen"],
             vec![
-                "node.exe",
-                r"C:\Users\user\AppData\Roaming\npm\node_modules\@qwen-code\qwen-code\dist\index.js",
+                "node",
+                "/home/user/.local/share/npm/node_modules/@qwen-code/qwen-code/dist/index.js",
             ],
         ] {
             let job = crate::platform::ForegroundJob {
@@ -1220,8 +1140,8 @@ mod tests {
                 "/usr/local/lib/node_modules/@cline/cli-darwin-arm64/bin/cline",
             ),
             (
-                "cline.exe",
-                r"C:\Users\user\AppData\Roaming\npm\node_modules\@cline\cli-windows-x64\bin\cline.exe",
+                "cline",
+                "/home/user/.local/share/npm/node_modules/@cline/cli-linux-x64/bin/cline",
             ),
         ] {
             let job = crate::platform::ForegroundJob {
@@ -1248,10 +1168,10 @@ mod tests {
                 vec!["node", "/usr/local/lib/node_modules/cline/bin/cline"],
             ),
             (
-                "node.exe",
+                "node",
                 vec![
-                    r"C:\Program Files\nodejs\node.exe",
-                    r"C:\Users\user\AppData\Roaming\npm\node_modules\cline\bin\cline",
+                    "/usr/bin/node",
+                    "/home/user/.local/share/npm/node_modules/cline/bin/cline",
                 ],
             ),
         ] {
@@ -1298,8 +1218,8 @@ mod tests {
                 "conversation-id",
             ],
             vec![
-                "node.exe",
-                r"C:\Users\user\AppData\Roaming\npm\node_modules\@letta-ai\letta-code\letta.js",
+                "node",
+                "/home/user/.local/share/npm/node_modules/@letta-ai/letta-code/letta.js",
                 "--agent",
                 "agent-id",
             ],
@@ -1359,62 +1279,6 @@ mod tests {
             )],
         };
         assert_eq!(identify_agent_in_job(&source_checkout), None);
-    }
-
-    #[test]
-    fn identify_agent_in_job_detects_windows_cursor_install() {
-        let job = crate::platform::ForegroundJob {
-            process_group_id: 123,
-            processes: vec![foreground_process(
-                123,
-                "node.exe",
-                &[
-                    r"C:\Users\user\AppData\Local\cursor-agent\versions\2026.08.11-e8db854\node.exe",
-                    r"C:\Users\user\AppData\Local\cursor-agent\versions\2026.08.11-e8db854\index.js",
-                ],
-            )],
-        };
-
-        assert_eq!(
-            identify_agent_in_job(&job),
-            Some((Agent::Cursor, "cursor".to_string()))
-        );
-    }
-
-    #[test]
-    fn identify_agent_in_job_ignores_invalid_windows_cursor_install_paths() {
-        for script in [
-            r"C:\Users\user\AppData\Local\cursor-agent\versions\2026.08.11-e8db854\scripts\postinstall.js",
-            r"C:\Users\user\AppData\Local\cursor-agent\versions\2026.08.11-e8db854\index",
-            r"C:\Users\user\AppData\Local\cursor-agent\versions\2026.08.11-e8db854\index.exe",
-        ] {
-            let job = crate::platform::ForegroundJob {
-                process_group_id: 123,
-                processes: vec![foreground_process(
-                    123,
-                    "node.exe",
-                    &[
-                        r"C:\Users\user\AppData\Local\cursor-agent\versions\2026.08.11-e8db854\node.exe",
-                        script,
-                    ],
-                )],
-            };
-
-            assert_eq!(identify_agent_in_job(&job), None, "script: {script}");
-        }
-
-        let lookalike = crate::platform::ForegroundJob {
-            process_group_id: 123,
-            processes: vec![foreground_process(
-                123,
-                "node.exe",
-                &[
-                    r"C:\Program Files\nodejs\node.exe",
-                    r"C:\workspace\cursor-agent\versions\test\index.js",
-                ],
-            )],
-        };
-        assert_eq!(identify_agent_in_job(&lookalike), None);
     }
 
     #[test]
@@ -1692,8 +1556,8 @@ mod tests {
         for (runtime, script) in [
             ("bun", "/home/can/.bun/bin/omp"),
             (
-                "bun.exe",
-                r"C:\Users\herdr\AppData\Roaming\npm\node_modules\@oh-my-pi\pi-coding-agent\dist\cli.js",
+                "bun",
+                "/home/herdr/.local/share/npm/node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js",
             ),
         ] {
             let job = crate::platform::ForegroundJob {
@@ -1711,10 +1575,10 @@ mod tests {
             process_group_id: 123,
             processes: vec![foreground_process(
                 123,
-                "bun.exe",
+                "bun",
                 &[
-                    "bun.exe",
-                    r"C:\Users\herdr\AppData\Roaming\npm\node_modules\@oh-my-pi\pi-coding-agent\dist\setup.js",
+                    "bun",
+                    "/home/herdr/.local/share/npm/node_modules/@oh-my-pi/pi-coding-agent/dist/setup.js",
                 ],
             )],
         };
@@ -1727,10 +1591,10 @@ mod tests {
             process_group_id: 123,
             processes: vec![foreground_process(
                 123,
-                "node.exe",
+                "node",
                 &[
-                    "node.exe",
-                    "C:\\Users\\herdr\\AppData\\Roaming\\npm\\node_modules\\@earendil-works\\pi-coding-agent\\dist\\cli.js",
+                    "node",
+                    "/home/herdr/.local/share/npm/node_modules/@earendil-works/pi-coding-agent/dist/cli.js",
                 ],
             )],
         };
@@ -1750,10 +1614,10 @@ mod tests {
             process_group_id: 123,
             processes: vec![foreground_process(
                 123,
-                "node.exe",
+                "node",
                 &[
-                    r"C:\Users\herdr\AppData\Local\pi-node\current\node.exe",
-                    r"C:\Users\herdr\AppData\Local\pi-node\current/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
+                    "/home/herdr/.local/share/pi-node/current/node",
+                    "/home/herdr/.local/share/pi-node/current/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js",
                 ],
             )],
         };
@@ -1770,10 +1634,10 @@ mod tests {
             process_group_id: 123,
             processes: vec![foreground_process(
                 123,
-                "node.exe",
+                "node",
                 &[
-                    "node.exe",
-                    "C:\\Users\\herdr\\AppData\\Roaming\\npm\\node_modules\\mastracode\\dist\\cli.js",
+                    "node",
+                    "/home/herdr/.local/share/npm/node_modules/mastracode/dist/cli.js",
                 ],
             )],
         };
@@ -1790,10 +1654,10 @@ mod tests {
             process_group_id: 123,
             processes: vec![foreground_process(
                 123,
-                "node.exe",
+                "node",
                 &[
-                    r"C:\Program Files\nodejs\node.exe",
-                    r"C:\repro-3317-kimi-prefix\node_modules\@moonshot-ai\kimi-code\dist\main.mjs",
+                    "/usr/bin/node",
+                    "/repro-3317-kimi-prefix/node_modules/@moonshot-ai/kimi-code/dist/main.mjs",
                 ],
             )],
         };
@@ -1807,90 +1671,27 @@ mod tests {
     #[test]
     fn identify_agent_in_job_ignores_non_cli_pi_package_scripts() {
         for script in [
-            r"C:\Users\herdr\AppData\Roaming\npm\node_modules\@earendil-works\pi-coding-agent\scripts\build.js",
-            r"C:\Users\herdr\AppData\Local\pi-node\current\node_modules\@earendil-works\pi-coding-agent\dist\bundle\update.js",
-            r"C:\workspace\dist\bundle\cli.js",
-            r"C:\workspace\node_modules\other-package\dist\bundle\cli.js",
-            r"C:\workspace\node_modules\@earendil-works\pi-coding-agent\dist\cli.exe",
-            r"C:\workspace\node_modules\@earendil-works\pi-coding-agent\dist\cli.js\other.js",
-            r"C:\workspace\node_modules\@earendil-works\pi-coding-agent\dist\bundle\cli.exe",
-            r"C:\workspace\node_modules\@earendil-works\pi-coding-agent\dist\bundle\cli.js\other.js",
+            "/home/herdr/.local/share/npm/node_modules/@earendil-works/pi-coding-agent/scripts/build.js",
+            "/home/herdr/.local/share/pi-node/current/node_modules/@earendil-works/pi-coding-agent/dist/bundle/update.js",
+            "/workspace/dist/bundle/cli.js",
+            "/workspace/node_modules/other-package/dist/bundle/cli.js",
+            "/workspace/node_modules/@earendil-works/pi-coding-agent/dist/cli.bin",
+            "/workspace/node_modules/@earendil-works/pi-coding-agent/dist/cli.js/other.js",
+            "/workspace/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.bin",
+            "/workspace/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js/other.js",
         ] {
             let job = crate::platform::ForegroundJob {
                 process_group_id: 123,
-                processes: vec![foreground_process(123, "node.exe", &["node.exe", script])],
+                processes: vec![foreground_process(123, "node", &["node", script])],
             };
 
             assert_eq!(identify_agent_in_job(&job), None, "script: {script}");
         }
     }
 
-    #[test]
-    fn identify_agent_in_job_detects_windows_cmd_wrapped_codex() {
-        let job = crate::platform::ForegroundJob {
-            process_group_id: 123,
-            processes: vec![foreground_process(
-                1,
-                "cmd.exe",
-                &[
-                    "cmd.exe",
-                    "/D",
-                    "/S",
-                    "/C",
-                    "C:\\Users\\herdr\\AppData\\Roaming\\npm\\codex.cmd --model gpt-5",
-                ],
-            )],
-        };
-
-        assert_eq!(
-            identify_agent_in_job(&job),
-            Some((Agent::Codex, "codex".to_string()))
-        );
-    }
-
-    #[test]
-    fn identify_agent_in_job_detects_powershell_file_wrapped_claude() {
-        let job = crate::platform::ForegroundJob {
-            process_group_id: 123,
-            processes: vec![foreground_process(
-                1,
-                "powershell.exe",
-                &[
-                    "powershell.exe",
-                    "-NoProfile",
-                    "-File",
-                    "C:\\Users\\herdr\\Documents\\PowerShell\\Scripts\\claude.ps1",
-                ],
-            )],
-        };
-
-        assert_eq!(
-            identify_agent_in_job(&job),
-            Some((Agent::Claude, "claude".to_string()))
-        );
-    }
-
     // A plain shell pane launched with herdr's injected prompt integration
     // must still classify as a shell, not an agent, even though its argv now
     // carries a -Command payload.
-    #[test]
-    fn identify_agent_in_job_ignores_herdr_powershell_shell_integration_argv() {
-        let job = crate::platform::ForegroundJob {
-            process_group_id: 123,
-            processes: vec![foreground_process(
-                1,
-                "powershell.exe",
-                &[
-                    "powershell.exe",
-                    "-NoExit",
-                    "-Command",
-                    crate::pane::WINDOWS_POWERSHELL_SHELL_INTEGRATION_COMMAND,
-                ],
-            )],
-        };
-
-        assert_eq!(identify_agent_in_job(&job), None);
-    }
 
     #[test]
     fn identify_agent_in_job_detects_opencode2_as_opencode() {
@@ -1915,14 +1716,14 @@ mod tests {
             process_group_id: 123,
             processes: vec![foreground_process(
                 123,
-                "opencode.exe",
-                &["/home/user/.local/share/pnpm/global/node_modules/opencode-ai/bin/opencode.exe"],
+                "opencode",
+                &["/home/user/.local/share/pnpm/global/node_modules/opencode-ai/bin/opencode"],
             )],
         };
 
         assert_eq!(
             identify_agent_in_job(&job),
-            Some((Agent::OpenCode, "opencode.exe".to_string()))
+            Some((Agent::OpenCode, "opencode".to_string()))
         );
     }
 
@@ -1933,7 +1734,7 @@ mod tests {
             processes: vec![foreground_process(
                 123,
                 "MainThread",
-                &["/home/user/.local/share/pnpm/global/node_modules/opencode-ai/bin/opencode.exe"],
+                &["/home/user/.local/share/pnpm/global/node_modules/opencode-ai/bin/opencode"],
             )],
         };
 

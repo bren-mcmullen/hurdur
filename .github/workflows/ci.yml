@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   push:
-    branches: [master, windows]
+    branches: [master]
 
 permissions:
   contents: read
@@ -55,13 +55,9 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            kind: unix
             nextest_filter: all()
           - os: macos-latest
-            kind: unix
             nextest_filter: not binary(live_handoff)
-          - os: windows-2022
-            kind: windows
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -71,19 +67,10 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust
-        if: matrix.kind == 'unix'
         uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # v1
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN_VERSION }}
           components: rustfmt,clippy
-
-      - name: Install Rust
-        if: matrix.kind == 'windows'
-        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # v1
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN_VERSION }}
-          components: rustfmt,clippy
-          targets: x86_64-pc-windows-msvc
 
       - name: Install Rust tools
         uses: taiki-e/install-action@83ac0ad63c0167e6f06796fab0fce28db1bf3db0 # v2.87.22
@@ -112,7 +99,6 @@ jobs:
 
       # Zig's C-header cache keys include the compiler installation path.
       - name: Stabilize Zig installation path on Unix
-        if: matrix.kind == 'unix'
         env:
           ZIG_RESTORED: ${{ steps.zig-compiler.outputs.cache-hit }}
         run: |
@@ -122,20 +108,6 @@ jobs:
           fi
           echo "$stable_zig" >> "$GITHUB_PATH"
           echo "ZIG=$stable_zig/zig" >> "$GITHUB_ENV"
-
-      - name: Stabilize Zig installation path on Windows
-        if: matrix.kind == 'windows'
-        shell: pwsh
-        env:
-          ZIG_RESTORED: ${{ steps.zig-compiler.outputs.cache-hit }}
-        run: |
-          $stable = Join-Path $env:RUNNER_TEMP "herdr-zig-0.16.0"
-          if ($env:ZIG_RESTORED -ne "true") {
-            $source = Split-Path (Get-Command zig).Source
-            Move-Item -LiteralPath $source -Destination $stable
-          }
-          $stable | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          "ZIG=$(Join-Path $stable 'zig.exe')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Save Zig compiler
         if: steps.zig-compiler.outputs.cache-hit != 'true' && env.SAVE_CACHES == 'true'
@@ -164,9 +136,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/debug/incremental
-          key: ci-incremental-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN_VERSION }}-${{ env.CARGO_PROFILE_DEV_DEBUG }}-${{ env.CARGO_PROFILE_TEST_DEBUG }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'build.rs', 'crates/*/Cargo.toml', 'crates/*/build.rs') }}-${{ github.sha }}
+          key: ci-incremental-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN_VERSION }}-${{ env.CARGO_PROFILE_DEV_DEBUG }}-${{ env.CARGO_PROFILE_TEST_DEBUG }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'build.rs', 'crates/*/Cargo.toml', 'crates/*/build.rs') }}-${{ github.sha }}
           restore-keys: |
-            ci-incremental-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN_VERSION }}-${{ env.CARGO_PROFILE_DEV_DEBUG }}-${{ env.CARGO_PROFILE_TEST_DEBUG }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'build.rs', 'crates/*/Cargo.toml', 'crates/*/build.rs') }}-
+            ci-incremental-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN_VERSION }}-${{ env.CARGO_PROFILE_DEV_DEBUG }}-${{ env.CARGO_PROFILE_TEST_DEBUG }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'build.rs', 'crates/*/Cargo.toml', 'crates/*/build.rs') }}-
 
       - name: Run Linux lint
         if: runner.os == 'Linux'
@@ -187,28 +159,13 @@ jobs:
           LIBGHOSTTY_VT_OPTIMIZE: ReleaseSafe
         run: CARGO_INCREMENTAL=1 cargo nextest run --locked -E 'package(ghostty-vt) | test(ghostty)' --status-level fail --final-status-level fail --failure-output final --success-output never
 
-      - name: Run Windows checks
-        if: matrix.kind == 'windows'
-        shell: pwsh
-        run: |
-          $env:CARGO_INCREMENTAL = "1"
-          just check
-
-      - name: Smoke ConPTY pane
-        if: matrix.kind == 'windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $exe = Join-Path $PWD "target\debug\herdr.exe"
-          .\scripts\windows_smoke_conpty_path.ps1 -ExePath $exe -Session "ci-windows-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-
       # Save before rust-cache's post-step removes incremental state.
       - name: Save incremental compiler state
         if: env.SAVE_CACHES == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/debug/incremental
-          key: ci-incremental-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN_VERSION }}-${{ env.CARGO_PROFILE_DEV_DEBUG }}-${{ env.CARGO_PROFILE_TEST_DEBUG }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'build.rs', 'crates/*/Cargo.toml', 'crates/*/build.rs') }}-${{ github.sha }}
+          key: ci-incremental-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.RUST_TOOLCHAIN_VERSION }}-${{ env.CARGO_PROFILE_DEV_DEBUG }}-${{ env.CARGO_PROFILE_TEST_DEBUG }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'build.rs', 'crates/*/Cargo.toml', 'crates/*/build.rs') }}-${{ github.sha }}
 
       - name: Save Zig build cache
         if: env.SAVE_CACHES == 'true'
@@ -216,142 +173,3 @@ jobs:
         with:
           path: .zig-cache
           key: zig-build-v1-${{ runner.os }}-${{ runner.arch }}-0.16.0-${{ github.run_id }}-${{ github.run_attempt }}
-
-  windows-conpty-package:
-    name: Windows ConPTY package
-    runs-on: windows-2022
-    timeout-minutes: 25
-    steps:
-      - name: Checkout
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
-        with:
-          persist-credentials: false
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # v1
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN_VERSION }}
-          targets: x86_64-pc-windows-msvc
-
-      - name: Restore Zig compiler
-        id: zig-compiler
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/herdr-zig-0.16.0
-          key: zig-compiler-v1-${{ runner.os }}-${{ runner.arch }}-0.16.0
-
-      - name: Install Zig
-        if: steps.zig-compiler.outputs.cache-hit != 'true'
-        uses: vercel-labs/setup-zig@83c1594f26b86da8a9a8ddd9b5ee5f3af0f96943 # v1.0.2
-        with:
-          version: 0.16.0
-
-      - name: Stabilize Zig installation path
-        shell: pwsh
-        env:
-          ZIG_RESTORED: ${{ steps.zig-compiler.outputs.cache-hit }}
-        run: |
-          $stable = Join-Path $env:RUNNER_TEMP "herdr-zig-0.16.0"
-          if ($env:ZIG_RESTORED -ne "true") {
-            $source = Split-Path (Get-Command zig).Source
-            Move-Item -LiteralPath $source -Destination $stable
-          }
-          $stable | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          "ZIG=$(Join-Path $stable 'zig.exe')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Restore Zig build cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .zig-cache
-          key: zig-build-v1-conpty-package-windows-2022-${{ runner.arch }}-0.16.0-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            zig-build-v1-conpty-package-windows-2022-${{ runner.arch }}-0.16.0-
-
-      - name: Restore Cargo cache
-        uses: Swatinem/rust-cache@f0d9c3887740aee45f6153b24b3a6b815192ec16 # v2
-        with:
-          cache-bin: false
-          key: conpty-package-windows-2022
-          save-if: ${{ env.SAVE_CACHES }}
-
-      - name: Build Herdr
-        run: cargo build --locked --target x86_64-pc-windows-msvc
-
-      - name: Save Zig build cache
-        if: env.SAVE_CACHES == 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .zig-cache
-          key: zig-build-v1-conpty-package-windows-2022-${{ runner.arch }}-0.16.0-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Verify invalid bundle is rejected and system override recovers
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          Remove-Item Env:HERDR_SOCKET_PATH, Env:HERDR_CLIENT_SOCKET_PATH -ErrorAction SilentlyContinue
-          $exe = Join-Path $PWD "target\x86_64-pc-windows-msvc\debug\herdr.exe"
-          $bundle = Join-Path (Split-Path -Parent $exe) "conpty"
-          New-Item -ItemType Directory -Force -Path (Join-Path $bundle "x64"), (Join-Path $bundle "arm64") | Out-Null
-          Set-Content -LiteralPath (Join-Path $bundle "herdr-conpty.json") -Value "{}" -Encoding ascii
-          [System.IO.File]::WriteAllBytes((Join-Path $bundle "conpty.dll"), [byte[]](0x48, 0x45, 0x52, 0x44, 0x52))
-          [System.IO.File]::WriteAllBytes((Join-Path $bundle "x64\OpenConsole.exe"), [byte[]](0x48, 0x45, 0x52, 0x44, 0x52))
-          [System.IO.File]::WriteAllBytes((Join-Path $bundle "arm64\OpenConsole.exe"), [byte[]](0x48, 0x45, 0x52, 0x44, 0x52))
-          try {
-            $rejected = $false
-            try {
-              .\scripts\windows_smoke_conpty_path.ps1 `
-                -ExePath $exe `
-                -Session "ci-conpty-invalid-windows-2022-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-            } catch {
-              if ($_.Exception.Message -notlike "workspace create failed with exit code*") {
-                throw
-              }
-              $rejected = $true
-            }
-            if (-not $rejected) {
-              throw "Herdr accepted a tampered app-local ConPTY bundle"
-            }
-
-            $env:HERDR_WINDOWS_CONPTY = "system"
-            .\scripts\windows_smoke_conpty_path.ps1 `
-              -ExePath $exe `
-              -Session "ci-conpty-system-windows-2022-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-          } finally {
-            Remove-Item Env:HERDR_WINDOWS_CONPTY -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath $bundle -Recurse -Force -ErrorAction SilentlyContinue
-          }
-
-      - name: Build and verify official ConPTY package
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $package = Join-Path $env:RUNNER_TEMP "Microsoft.Windows.Console.ConPTY.nupkg"
-          $stage = Join-Path $env:RUNNER_TEMP "herdr-windows-x86_64"
-          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-          .\scripts\package_windows_conpty.ps1 `
-            -HerdrExe target\x86_64-pc-windows-msvc\debug\herdr.exe `
-            -PackagePath $package `
-            -StageDir $stage `
-            -OutputPath artifacts\herdr-windows-x86_64.zip
-          "HERDR_CONPTY_PACKAGE_DIR=$stage" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Probe enhanced pane input with bundled ConPTY
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $exe = Join-Path $env:HERDR_CONPTY_PACKAGE_DIR "herdr.exe"
-          $consoleHost = Join-Path $env:HERDR_CONPTY_PACKAGE_DIR "conpty\x64\OpenConsole.exe"
-          .\scripts\windows_conpty_enhanced_input_probe.ps1 `
-            -ExePath $exe `
-            -Session "ci-conpty-bundled-windows-2022-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" `
-            -ExpectedConsoleHostPath $consoleHost
-
-      - name: Test packaged installer and repair with Windows PowerShell 5.1
-        shell: pwsh
-        run: |
-          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File `
-            .\scripts\windows_install_conpty_package_test.ps1 `
-            -ArchivePath artifacts\herdr-windows-x86_64.zip
-          if ($LASTEXITCODE -ne 0) {
-            throw "Windows PowerShell installer test failed with exit code $LASTEXITCODE"
-          }

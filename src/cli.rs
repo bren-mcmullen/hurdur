@@ -823,9 +823,6 @@ pub(crate) fn server_not_running_reported_response(
     server_not_running::reported_response(err)
 }
 
-/// True when an io::Error indicates nothing is listening on the API socket.
-/// Classify by `ErrorKind` only: Windows named pipes surface different raw
-/// errno values than Unix domain sockets but the same error kinds.
 pub(super) fn server_not_running_error(err: &std::io::Error) -> bool {
     matches!(
         err.kind(),

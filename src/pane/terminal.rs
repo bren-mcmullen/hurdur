@@ -1,7 +1,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bytes::Bytes;
 use ratatui::style::{Color, Modifier, Style};
@@ -17,12 +17,8 @@ use crate::protocol::CellData;
 
 #[cfg(test)]
 mod migration_tests;
-#[cfg(windows)]
-mod windows_recent_fallback;
 
-#[cfg(test)]
-use super::cursor::CURSOR_POSITION_SETTLE;
-use super::cursor::{CursorPositionSettleState, DecscusrTracker};
+use super::cursor::DecscusrTracker;
 use super::{
     input::{
         configure_key_encoder, ghostty_key_event_from_terminal_key,
@@ -42,7 +38,6 @@ use super::{
 
 const DEFAULT_DETECTION_ROWS: usize = 24;
 const KITTY_GRAPHICS_REDRAW_SETTLE: Duration = Duration::from_millis(20);
-const CURSOR_POSITION_SETTLE_ENABLED: bool = cfg!(windows);
 const MODE_MOUSE_X10: u16 = 9;
 const MODE_MOUSE_PRESS_RELEASE: u16 = 1000;
 const MODE_MOUSE_BUTTON_MOTION: u16 = 1002;
@@ -200,8 +195,6 @@ pub(crate) struct GhosttyPaneCore {
     pub dirty_collection_hook: Option<Box<dyn FnOnce() + Send>>,
     pub terminal: crate::ghostty::Terminal,
     synchronized_output_epoch: u64,
-    #[cfg(windows)]
-    recent_fallback: windows_recent_fallback::Cache,
     pub render_state: crate::ghostty::RenderState,
     pub kitty_keyboard: KittyKeyboardTracker,
     pub initial_default_foreground: Option<crate::ghostty::RgbColor>,
@@ -216,8 +209,6 @@ pub(crate) struct GhosttyPaneCore {
     pub osc_debug_tracker: OscDebugTracker,
     pub agent_osc_state: AgentOscStateTracker,
     decscusr_tracker: DecscusrTracker,
-    cursor_settle_state: CursorPositionSettleState,
-    windows_powershell_prompt_cwd_reporting: bool,
 }
 
 pub(crate) struct PaneTerminal {
@@ -503,7 +494,6 @@ impl PaneTerminal {
         self.ghostty.detection_text()
     }
 
-    /// The flag permits reuse only when a later read cannot refresh Windows fallback text.
     pub(crate) fn detection_text_for_cache(&self) -> (String, bool) {
         self.ghostty.detection_text_for_cache()
     }
@@ -1186,8 +1176,6 @@ impl GhosttyPaneTerminal {
                 dirty_collection_hook: None,
                 terminal,
                 synchronized_output_epoch: 0,
-                #[cfg(windows)]
-                recent_fallback: windows_recent_fallback::Cache::default(),
                 render_state,
                 kitty_keyboard: KittyKeyboardTracker::default(),
                 initial_default_foreground,
@@ -1202,18 +1190,10 @@ impl GhosttyPaneTerminal {
                 osc_debug_tracker: OscDebugTracker::default(),
                 agent_osc_state: AgentOscStateTracker::default(),
                 decscusr_tracker: DecscusrTracker::default(),
-                cursor_settle_state: CursorPositionSettleState::default(),
-                windows_powershell_prompt_cwd_reporting: false,
             }),
             key_encoder: Mutex::new(key_encoder),
             pending_pty_responses,
         })
-    }
-
-    pub(super) fn set_windows_powershell_prompt_cwd_reporting(&self, enabled: bool) {
-        if let Ok(mut core) = self.core.lock() {
-            core.windows_powershell_prompt_cwd_reporting = enabled;
-        }
     }
 
     pub fn apply_host_terminal_theme(&self, theme: crate::terminal_theme::TerminalTheme) {
@@ -1427,8 +1407,6 @@ impl GhosttyPaneTerminal {
             .into_iter()
             .filter_map(|value| parse_reported_cwd(&value))
             .next_back();
-        #[cfg(windows)]
-        windows_recent_fallback::update_after_write(&mut core);
         crate::render_prof::duration_since("pty.ghostty_write", write_started);
 
         let has_kitty_graphics_sequence =
@@ -1446,28 +1424,10 @@ impl GhosttyPaneTerminal {
         if synchronized_output != synchronized_output_before {
             core.synchronized_output_epoch = core.synchronized_output_epoch.wrapping_add(1);
         }
-        // Intermediate synchronized-frame positions must not become settled cursors.
-        if CURSOR_POSITION_SETTLE_ENABLED && !synchronized_output {
-            let cursor_started = crate::render_prof::timer();
-            let cursor_after_write = current_cursor_state(&mut core);
-            crate::render_prof::duration_since("pty.cursor_state_update", cursor_started);
-            core.cursor_settle_state
-                .observe(cursor_after_write, Instant::now());
-        }
-        #[cfg(windows)]
-        let reported_cwd = if core.windows_powershell_prompt_cwd_reporting {
-            reported_cwd.or_else(|| windows_powershell_current_prompt_cwd(&mut core))
-        } else {
-            reported_cwd
-        };
 
         let request_render = !synchronized_output;
-        let render_delay = render_delay_after_pty_write(
-            synchronized_output,
-            has_kitty_graphics_sequence,
-            core.cursor_settle_state.render_delay(),
-            CURSOR_POSITION_SETTLE_ENABLED,
-        );
+        let render_delay = (!synchronized_output && has_kitty_graphics_sequence)
+            .then_some(KITTY_GRAPHICS_REDRAW_SETTLE);
         if request_render {
             crate::render_prof::event("pty.request_render");
         }
@@ -1584,8 +1544,6 @@ impl GhosttyPaneTerminal {
         };
         core.kitty_keyboard.observe(ansi.as_bytes());
         core.terminal.write(ansi.as_bytes());
-        #[cfg(windows)]
-        windows_recent_fallback::update(&mut core);
         if let Ok(mut key_encoder) = self.key_encoder.lock() {
             configure_key_encoder(&mut key_encoder, &core.terminal);
         }
@@ -1690,8 +1648,6 @@ impl GhosttyPaneTerminal {
                 .terminal
                 .mode_get(crate::ghostty::MODE_SYNCHRONIZED_OUTPUT)
                 .unwrap_or(false);
-            #[cfg(windows)]
-            windows_recent_fallback::refresh_if_needed(&mut core);
             let offset_from_bottom = core
                 .terminal
                 .scrollbar()
@@ -1719,12 +1675,6 @@ impl GhosttyPaneTerminal {
                 None
             };
 
-            #[cfg(windows)]
-            if core.recent_fallback.usable {
-                // Track the old viewport's start without pinning trailing blank rows.
-                core.terminal.track_row(0);
-            }
-
             let _ = core
                 .terminal
                 .resize(cols, rows, cell_width_px, cell_height_px);
@@ -1746,12 +1696,6 @@ impl GhosttyPaneTerminal {
                     core.terminal.write(ansi.as_bytes());
                 }
             }
-            #[cfg(windows)]
-            if core.recent_fallback.usable {
-                core.recent_fallback.needs_refresh = true;
-                core.terminal.scroll_viewport_bottom();
-                windows_recent_fallback::update(&mut core);
-            }
             ghostty_set_scroll_offset_from_bottom(&mut core.terminal, offset_from_bottom);
             if offset_from_bottom > 0 {
                 let mut remaining = offset_from_bottom.min(resize_recovery_probe_lines);
@@ -1772,8 +1716,6 @@ impl GhosttyPaneTerminal {
 
     pub fn scroll_up(&self, lines: usize) {
         if let Ok(mut core) = self.core.lock() {
-            #[cfg(windows)]
-            windows_recent_fallback::refresh_if_needed(&mut core);
             core.terminal.scroll_viewport_delta(-(lines as isize));
         }
     }
@@ -1795,20 +1737,12 @@ impl GhosttyPaneTerminal {
             .core
             .lock()
             .map_err(|_| "terminal lock poisoned".to_owned())?;
-        if core.terminal.clear_screen() {
-            #[cfg(windows)]
-            {
-                core.recent_fallback = windows_recent_fallback::Cache::default();
-                windows_recent_fallback::update(&mut core);
-            }
-        }
+        core.terminal.clear_screen();
         Ok(())
     }
 
     pub fn set_scroll_offset_from_bottom(&self, lines: usize) {
         if let Ok(mut core) = self.core.lock() {
-            #[cfg(windows)]
-            windows_recent_fallback::refresh_if_needed(&mut core);
             ghostty_set_scroll_offset_from_bottom(&mut core.terminal, lines);
         }
     }
@@ -2001,8 +1935,7 @@ impl GhosttyPaneTerminal {
 
     pub fn cursor_state(&self) -> Option<TerminalCursorState> {
         let mut core = self.core.lock().ok()?;
-        let current = current_cursor_state(&mut core);
-        effective_cursor_state(&mut core, current)
+        current_cursor_state(&mut core)
     }
 
     pub fn synchronized_output_active(&self) -> bool {
@@ -2043,17 +1976,9 @@ impl GhosttyPaneTerminal {
             return Vec::new();
         };
         let negotiated_nothing = keyboard_negotiated_nothing(&core.terminal);
-        // Before the Windows record fallback too: a remote client can report
-        // Super, and a record would deliver the bare key (#3710).
         if negotiated_nothing && legacy_super_chord(&key) {
             debug!(code = ?key.code, "super chord in a pane without keyboard protocol; not forwarded");
             return Vec::new();
-        }
-        #[cfg(windows)]
-        if negotiated_nothing {
-            if let Some(bytes) = crate::platform::encode_windows_conpty_fallback(&key) {
-                return bytes;
-            }
         }
         let Ok(mut encoder) = self.key_encoder.lock() else {
             return Vec::new();
@@ -2463,9 +2388,7 @@ impl GhosttyPaneTerminal {
 
         let current_cursor = cursor_state_from_render_state(render_state, decscusr_tracker);
         if show_cursor {
-            if let Some(cursor) =
-                effective_cursor_state(&mut core, current_cursor).filter(|cursor| cursor.visible)
-            {
+            if let Some(cursor) = current_cursor.filter(|cursor| cursor.visible) {
                 if cursor.x < area.width && cursor.y < area.height {
                     frame.set_cursor_position((area.x + cursor.x, area.y + cursor.y));
                 }
@@ -2535,33 +2458,6 @@ fn keyboard_negotiated_nothing(terminal: &crate::ghostty::Terminal) -> bool {
         && terminal
             .modify_other_keys_enabled()
             .is_ok_and(|enabled| !enabled)
-}
-
-fn effective_cursor_state(
-    core: &mut GhosttyPaneCore,
-    current: Option<TerminalCursorState>,
-) -> Option<TerminalCursorState> {
-    if !CURSOR_POSITION_SETTLE_ENABLED {
-        return current;
-    }
-    core.cursor_settle_state
-        .reported_cursor(current, Instant::now())
-}
-
-fn render_delay_after_pty_write(
-    synchronized_output: bool,
-    has_kitty_graphics_sequence: bool,
-    cursor_position_settle_delay: Option<Duration>,
-    cursor_position_settle_enabled: bool,
-) -> Option<Duration> {
-    if synchronized_output {
-        None
-    } else {
-        let cursor_delay = cursor_position_settle_enabled
-            .then_some(cursor_position_settle_delay)
-            .flatten();
-        cursor_delay.max(has_kitty_graphics_sequence.then_some(KITTY_GRAPHICS_REDRAW_SETTLE))
-    }
 }
 
 fn current_cursor_state(core: &mut GhosttyPaneCore) -> Option<TerminalCursorState> {
@@ -2860,75 +2756,7 @@ fn ghostty_detection_text_for_cache(
 }
 
 fn finish_detection_text(core: &mut GhosttyPaneCore, text: String, lines: usize) -> (String, bool) {
-    // Windows fallback reads may refresh deferred history without a content revision.
-    let reusable = !cfg!(windows) || !text.trim().is_empty();
-    (
-        finish_recent_snapshot(core, text, lines, false).text,
-        reusable,
-    )
-}
-
-#[cfg(windows)]
-fn windows_powershell_current_prompt_cwd(core: &mut GhosttyPaneCore) -> Option<std::path::PathBuf> {
-    if core.terminal.active_screen().ok()? != crate::ghostty::ActiveScreen::Primary {
-        return None;
-    }
-    let cursor = current_cursor_state(core)?;
-    let rows = core.terminal.rows().ok()?;
-    let cols = core.terminal.cols().ok()?;
-    if rows == 0 || cols == 0 || cursor.y >= rows {
-        return None;
-    }
-    let total_rows = core.terminal.total_rows().ok()?;
-    let viewport_start = total_rows.saturating_sub(usize::from(rows));
-    let cursor_row = viewport_start + usize::from(cursor.y);
-    if core
-        .terminal
-        .read_text_screen(
-            (0, cursor_row as u32),
-            (cols.saturating_sub(1), cursor_row as u32),
-            false,
-        )
-        .ok()?
-        .trim()
-        .is_empty()
-    {
-        return None;
-    }
-    let text = core
-        .terminal
-        .read_text_screen(
-            (0, viewport_start as u32),
-            (cols.saturating_sub(1), cursor_row as u32),
-            false,
-        )
-        .ok()?;
-    windows_powershell_prompt_cwd(&text)
-}
-
-#[cfg(windows)]
-fn windows_powershell_prompt_cwd(text: &str) -> Option<std::path::PathBuf> {
-    text.lines()
-        .rev()
-        .find(|line| !line.trim().is_empty())
-        .and_then(windows_powershell_prompt_line_cwd)
-}
-
-#[cfg(windows)]
-fn windows_powershell_prompt_line_cwd(line: &str) -> Option<std::path::PathBuf> {
-    let line = line.trim_end();
-    let rest = line.strip_prefix("PS ")?;
-    let marker = rest.find('>')?;
-    let mut raw_cwd = rest[..marker].trim_end();
-    let suffix = rest[marker..].trim_end();
-    if !suffix.chars().all(|ch| ch == '>') {
-        return None;
-    }
-    if let Some((_, filesystem_path)) = raw_cwd.rsplit_once("::") {
-        raw_cwd = filesystem_path;
-    }
-    let cwd = std::path::PathBuf::from(raw_cwd);
-    (cwd.is_absolute() && cwd.is_dir()).then_some(cwd)
+    (finish_recent_snapshot(core, text, lines, false).text, true)
 }
 
 fn ghostty_recent_text_snapshot(
@@ -2970,16 +2798,7 @@ fn finish_recent_snapshot(
     lines: usize,
     unwrap: bool,
 ) -> TerminalReadSnapshot {
-    #[cfg(not(windows))]
     let _ = unwrap;
-    #[cfg(windows)]
-    if text.trim().is_empty() {
-        windows_recent_fallback::refresh_if_needed(core);
-        let fallback = windows_recent_fallback::recent_text(core, lines, unwrap);
-        if !fallback.text.trim().is_empty() {
-            return fallback;
-        }
-    }
 
     // Recent read limits are measured in rendered rows, including blank or styled rows.
     TerminalReadSnapshot {
@@ -3648,8 +3467,7 @@ fn should_probe_host_terminal_theme_restore(core: &GhosttyPaneCore) -> bool {
 }
 
 /// Encode one `key` the way a Unix server's pane does after its app wrote
-/// `app_output` (for example a Kitty keyboard push): the libghostty path,
-/// without the Windows ConPTY record fallback (covered by the Windows harness).
+/// `app_output` (for example a Kitty keyboard push).
 #[cfg(test)]
 pub(crate) fn test_encode_key_for_app(
     app_output: &[u8],
@@ -4141,15 +3959,9 @@ mod tests {
         assert_eq!(partial.reported_cwd, None);
 
         let completed = pane.process_pty_bytes(pane_id, 0, b"repo\x07", &tx);
-        #[cfg(not(windows))]
         assert_eq!(
             completed.reported_cwd,
             Some(std::path::PathBuf::from("/tmp/herdr repo"))
-        );
-        #[cfg(windows)]
-        assert_eq!(
-            completed.reported_cwd,
-            Some(std::path::PathBuf::from("\\tmp\\herdr repo"))
         );
 
         let latest = pane.process_pty_bytes(
@@ -4251,102 +4063,6 @@ mod tests {
         assert_eq!(result.reported_cwd, None);
     }
 
-    #[cfg(windows)]
-    #[test]
-    fn windows_powershell_prompt_cwd_uses_latest_default_prompt_path() {
-        let cwd = std::env::current_dir().unwrap();
-        let text = format!("PS C:\\old> cd {}\nPS {}>", cwd.display(), cwd.display());
-
-        assert_eq!(windows_powershell_prompt_cwd(&text).as_ref(), Some(&cwd));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_powershell_prompt_cwd_requires_current_prompt_line() {
-        let cwd = std::env::current_dir().unwrap();
-        let text = format!("PS {}>\ncommand output", cwd.display());
-
-        assert_eq!(windows_powershell_prompt_cwd(&text), None);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_powershell_prompt_cwd_ignores_command_echo() {
-        let cwd = std::env::current_dir().unwrap();
-        let text = format!("PS {}> echo hi", cwd.display());
-
-        assert_eq!(windows_powershell_prompt_cwd(&text), None);
-    }
-
-    #[cfg(windows)]
-    fn process_windows_powershell_prompt_bytes(
-        bytes: &[u8],
-        cols: u16,
-        rows: u16,
-        enabled: bool,
-    ) -> ProcessBytesResult {
-        let (tx, _rx) = mpsc::channel(4);
-        let terminal = crate::ghostty::Terminal::new(cols, rows, 100).unwrap();
-        let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
-        pane.set_windows_powershell_prompt_cwd_reporting(enabled);
-        pane.process_pty_bytes(PaneId::from_raw(1), 0, bytes, &tx)
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn process_pty_bytes_reports_windows_powershell_prompt_cwd() {
-        let cwd = std::env::current_dir().unwrap();
-        let bytes = format!("PS C:\\old> cd {}\r\nPS {}>", cwd.display(), cwd.display());
-
-        let result = process_windows_powershell_prompt_bytes(bytes.as_bytes(), 80, 24, true);
-
-        assert_eq!(result.reported_cwd.as_ref(), Some(&cwd));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn process_pty_bytes_reports_wrapped_windows_powershell_prompt_cwd() {
-        let cwd = std::env::current_dir().unwrap();
-        let bytes = format!("PS {}>", cwd.display());
-
-        let result = process_windows_powershell_prompt_bytes(bytes.as_bytes(), 12, 8, true);
-
-        assert_eq!(result.reported_cwd.as_ref(), Some(&cwd));
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn process_pty_bytes_ignores_prompt_like_output_on_previous_line() {
-        let cwd = std::env::current_dir().unwrap();
-        let bytes = format!("PS {}>\r\n", cwd.display());
-
-        let result = process_windows_powershell_prompt_bytes(bytes.as_bytes(), 80, 24, true);
-
-        assert_eq!(result.reported_cwd, None);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn process_pty_bytes_ignores_windows_powershell_prompt_cwd_on_alternate_screen() {
-        let cwd = std::env::current_dir().unwrap();
-        let bytes = format!("\x1b[?1049hPS {}>", cwd.display());
-
-        let result = process_windows_powershell_prompt_bytes(bytes.as_bytes(), 80, 24, true);
-
-        assert_eq!(result.reported_cwd, None);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn process_pty_bytes_skips_windows_powershell_prompt_cwd_when_disabled() {
-        let cwd = std::env::current_dir().unwrap();
-        let bytes = format!("PS {}>", cwd.display());
-
-        let result = process_windows_powershell_prompt_bytes(bytes.as_bytes(), 80, 24, false);
-
-        assert_eq!(result.reported_cwd, None);
-    }
-
     fn expected_xtgettcap_response(cap_hex: &str, value: Option<&[u8]>) -> Bytes {
         let mut response = format!("\x1bP1+r{cap_hex}").into_bytes();
         if let Some(value) = value {
@@ -4441,160 +4157,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(windows)]
-    fn cursor_state_holds_pty_position_change_until_settle_window() {
-        let (tx, _rx) = mpsc::channel(4);
-        let terminal = crate::ghostty::Terminal::new(80, 24, 0).unwrap();
-        let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
-        let pane_id = PaneId::from_raw(1);
-
-        pane.process_pty_bytes(pane_id, 0, b"x", &tx);
-        assert_eq!(
-            pane.cursor_state()
-                .map(|cursor| (cursor.x, cursor.y, cursor.visible)),
-            Some((1, 0, true))
-        );
-
-        let result = pane.process_pty_bytes(pane_id, 0, b"\x1b[6;21H", &tx);
-
-        assert_eq!(result.render_delay, Some(Duration::from_millis(100)));
-        assert_eq!(
-            pane.cursor_state()
-                .map(|cursor| (cursor.x, cursor.y, cursor.visible)),
-            Some((1, 0, true))
-        );
-        // If output stops here, the scheduled repaint must be late enough to
-        // publish this cursor without relying on an unrelated later redraw.
-        let mut core = pane.core.lock().unwrap();
-        let current = current_cursor_state(&mut core);
-        assert_eq!(
-            core.cursor_settle_state
-                .reported_cursor(current, Instant::now() + result.render_delay.unwrap()),
-            current
-        );
-    }
-
-    #[test]
-    #[cfg(windows)]
-    fn cursor_state_holds_brief_pty_hide_and_schedules_sustained_hide() {
-        let (tx, _rx) = mpsc::channel(4);
-        let terminal = crate::ghostty::Terminal::new(80, 24, 0).unwrap();
-        let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
-        let pane_id = PaneId::from_raw(1);
-        pane.process_pty_bytes(pane_id, 0, b"\x1b[15;4H", &tx);
-        {
-            let mut core = pane.core.lock().unwrap();
-            let current = current_cursor_state(&mut core);
-            core.cursor_settle_state = CursorPositionSettleState::default();
-            core.cursor_settle_state.observe(current, Instant::now());
-        }
-
-        let result = pane.process_pty_bytes(pane_id, 0, b"\x1b[?25l", &tx);
-        assert!(result.request_render);
-        assert_eq!(result.render_delay, Some(Duration::from_millis(100)));
-        assert!(pane.cursor_state().is_some_and(|cursor| cursor.visible));
-        let mut core = pane.core.lock().unwrap();
-        let current = current_cursor_state(&mut core);
-        assert!(
-            !core
-                .cursor_settle_state
-                .reported_cursor(current, Instant::now() + result.render_delay.unwrap())
-                .unwrap()
-                .visible
-        );
-    }
-
-    #[test]
-    #[cfg(windows)]
-    fn cursor_settle_ignores_intermediate_synchronized_frame_positions() {
-        let (tx, _rx) = mpsc::channel(4);
-        let terminal = crate::ghostty::Terminal::new(80, 24, 0).unwrap();
-        let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
-        let pane_id = PaneId::from_raw(1);
-        pane.process_pty_bytes(pane_id, 0, b"\x1b[15;4H", &tx);
-
-        let previous = TerminalCursorState {
-            x: 3,
-            y: 14,
-            visible: true,
-            shape: 0,
-        };
-        {
-            let mut core = pane.core.lock().unwrap();
-            let now = Instant::now();
-            core.cursor_settle_state = CursorPositionSettleState::default();
-            core.cursor_settle_state.observe(
-                Some(TerminalCursorState { x: 2, ..previous }),
-                now - Duration::from_millis(300),
-            );
-            // Seed a pending hold whose deadline has passed, without wall-clock sleeps.
-            core.cursor_settle_state
-                .observe(Some(previous), now - Duration::from_millis(200));
-        }
-
-        for bytes in [
-            b"\x1b[?2026h\x1b[15;4Hx\x1b[13;1H".as_slice(),
-            b"\x1b[0 q\x1b[13;1H \x1b[15;5H",
-            b"\x1b[?25h",
-        ] {
-            let result = pane.process_pty_bytes(pane_id, 0, bytes, &tx);
-            assert!(!result.request_render);
-            assert_eq!(result.render_delay, None);
-            assert_eq!(pane.cursor_state(), Some(previous));
-            assert!(pane.core.lock().unwrap().cursor_settle_state.pending());
-        }
-
-        let result = pane.process_pty_bytes(pane_id, 0, b"\x1b[?2026l", &tx);
-        assert!(result.request_render);
-        assert_eq!(result.render_delay, Some(CURSOR_POSITION_SETTLE));
-        assert!(pane.core.lock().unwrap().cursor_settle_state.pending());
-        assert_eq!(pane.cursor_state(), Some(previous));
-
-        // ConPTY may restore the real caret after the synchronized frame closes.
-        let mut core = pane.core.lock().unwrap();
-        let current = current_cursor_state(&mut core);
-        assert_eq!(
-            core.cursor_settle_state
-                .reported_cursor(current, Instant::now() + CURSOR_POSITION_SETTLE),
-            Some(TerminalCursorState { x: 4, ..previous })
-        );
-    }
-
-    #[test]
-    #[cfg(windows)]
-    fn cursor_settle_preserves_final_visibility_and_shape_across_split_sync_sequences() {
-        let (tx, _rx) = mpsc::channel(4);
-        let terminal = crate::ghostty::Terminal::new(80, 24, 0).unwrap();
-        let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
-        let pane_id = PaneId::from_raw(1);
-        pane.process_pty_bytes(pane_id, 0, b"\x1b[15;4H", &tx);
-
-        for bytes in [
-            b"\x1b[?202".as_slice(),
-            b"6h\x1b[13;1H",
-            b"\x1b[6 q\x1b[15;5H\x1b[?25l\x1b[?20",
-        ] {
-            pane.process_pty_bytes(pane_id, 0, bytes, &tx);
-            assert!(!pane.core.lock().unwrap().cursor_settle_state.pending());
-        }
-
-        let result = pane.process_pty_bytes(pane_id, 0, b"26l", &tx);
-        assert!(result.request_render);
-        assert_eq!(result.render_delay, None);
-        assert_eq!(
-            pane.cursor_state(),
-            Some(TerminalCursorState {
-                x: 4,
-                y: 14,
-                visible: false,
-                shape: 6,
-            })
-        );
-    }
-
-    #[test]
-    #[cfg(not(windows))]
-    fn cursor_state_uses_live_position_when_settle_policy_disabled() {
+    fn cursor_state_uses_live_position() {
         let (tx, _rx) = mpsc::channel(4);
         let terminal = crate::ghostty::Terminal::new(80, 24, 0).unwrap();
         let pane = GhosttyPaneTerminal::new(terminal, tx.clone()).unwrap();
@@ -4608,29 +4171,6 @@ mod tests {
             pane.cursor_state()
                 .map(|cursor| (cursor.x, cursor.y, cursor.visible)),
             Some((20, 5, true))
-        );
-    }
-
-    #[test]
-    fn cursor_settle_policy_controls_render_delay() {
-        let delay = Some(CURSOR_POSITION_SETTLE);
-        assert_eq!(
-            render_delay_after_pty_write(false, false, delay, true),
-            delay
-        );
-        assert_eq!(
-            render_delay_after_pty_write(false, false, delay, false),
-            None
-        );
-        assert_eq!(
-            render_delay_after_pty_write(false, true, delay, false),
-            Some(KITTY_GRAPHICS_REDRAW_SETTLE)
-        );
-        assert_eq!(render_delay_after_pty_write(true, false, delay, true), None);
-        let jump_delay = Some(Duration::from_millis(100));
-        assert_eq!(
-            render_delay_after_pty_write(false, true, jump_delay, true),
-            jump_delay
         );
     }
 
@@ -5253,17 +4793,8 @@ mod tests {
             crossterm::event::KeyModifiers::SHIFT,
         )
         .with_generated_text(Some("/".to_owned()))
-        .with_windows_record(crate::input::WindowsKeyRecord {
-            key_down: true,
-            repeat_count: 3,
-            virtual_key_code: 0x37,
-            virtual_scan_code: 0x08,
-            unicode: u16::from(b'/'),
-            control_key_state: 0x0010,
-        });
-        #[cfg(windows)]
-        let legacy_expected = b"\x1b[55;8;47;1;16;3_".as_slice();
-        #[cfg(not(windows))]
+        .with_repeat_count(3)
+        .with_physical_key(0x08);
         let legacy_expected = b"///".as_slice();
         assert_eq!(pane.encode_terminal_key(shifted.clone()), legacy_expected);
         let mut terminal = crate::ghostty::Terminal::new(80, 24, 0).unwrap();
@@ -5400,41 +4931,6 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
-    #[test]
-    fn windows_ghostty_default_pane_preserves_synthesized_shift_enter_fallback() {
-        let (tx, _rx) = mpsc::channel(4);
-        let terminal = crate::ghostty::Terminal::new(80, 24, 0).unwrap();
-        let pane = GhosttyPaneTerminal::new(terminal, tx).unwrap();
-        let key = crate::input::parse_terminal_key_sequence("\x1b[13;2u").unwrap();
-
-        assert_eq!(pane.encode_terminal_key(key), b"\x1b[13;28;13;1;16;1_");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_ghostty_default_pane_sends_legacy_modified_enter() {
-        let (tx, _rx) = mpsc::channel(4);
-        let terminal = crate::ghostty::Terminal::new(80, 24, 0).unwrap();
-        let pane = GhosttyPaneTerminal::new(terminal, tx).unwrap();
-
-        for (modifiers, expected) in [
-            // Shift+Enter keeps using the native ConPTY fallback so the child
-            // receives a real key record rather than a CSI 27 sequence.
-            (
-                crossterm::event::KeyModifiers::SHIFT,
-                b"\x1b[13;28;13;1;16;1_".as_slice(),
-            ),
-            (crossterm::event::KeyModifiers::CONTROL, b"\r".as_slice()),
-            // Super chords never reach a plain shell (no command-line submit).
-            (crossterm::event::KeyModifiers::SUPER, b"".as_slice()),
-            (crossterm::event::KeyModifiers::ALT, b"\x1b\r".as_slice()),
-        ] {
-            let key = crate::input::TerminalKey::new(crossterm::event::KeyCode::Enter, modifiers);
-            assert_eq!(pane.encode_terminal_key(key), expected, "{modifiers:?}");
-        }
-    }
-
     #[test]
     fn ghostty_modify_other_keys_mode_one_is_treated_as_unnegotiated() {
         let (tx, _rx) = mpsc::channel(4);
@@ -5446,10 +4942,6 @@ mod tests {
         assert_eq!(pane.modify_other_keys_level(), 0);
         let encoded = pane.encode_terminal_key(key.clone());
 
-        // An unnegotiated Windows pane gets the native ConPTY record instead.
-        #[cfg(windows)]
-        assert_eq!(encoded, b"\x1b[13;28;13;1;16;1_");
-        #[cfg(not(windows))]
         assert_eq!(encoded, b"\r");
     }
 

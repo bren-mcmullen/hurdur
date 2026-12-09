@@ -39,7 +39,6 @@ pub const FSSelection = packed struct(sfnt.uint16) {
     _reserved: u6 = 0,
 };
 
-/// OS/2 and Windows Metrics Table
 ///
 /// References:
 /// - https://learn.microsoft.com/en-us/typography/opentype/spec/os2
@@ -307,11 +306,9 @@ pub const OS2 = struct {
     ///
     /// https://learn.microsoft.com/en-us/typography/opentype/spec/os2/#stypolinegap
     sTypoLineGap: i16,
-    /// The “Windows ascender” metric. This should be used to specify the height above the baseline for a clipping region.
     ///
     /// https://learn.microsoft.com/en-us/typography/opentype/spec/os2/#uswinascent
     usWinAscent: u16,
-    /// The “Windows descender” metric. This should be used to specify the vertical extent below the baseline for a clipping region.
     ///
     /// https://learn.microsoft.com/en-us/typography/opentype/spec/os2/#uswindescent
     usWinDescent: u16,

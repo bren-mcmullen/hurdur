@@ -94,7 +94,7 @@ export async function listDocumentationPaths(root) {
   async function walk(directory) {
     for (const name of await readdir(directory)) {
       const path = resolve(directory, name);
-      // lstat does not follow links, so symlinks and Windows junctions stay
+      // lstat does not follow links, so symlinks stay
       // non-ordinary here even if a runtime classifies them as directories in
       // the readdir entry.
       const stats = await lstat(path);
@@ -114,7 +114,7 @@ function assertOrdinaryFile(entry, ref) {
 }
 
 function assertRelativePath(relativePath, originalPath) {
-  if (!relativePath || relativePath === '..' || relativePath.startsWith(`..${process.platform === 'win32' ? '\\' : '/'}`)) {
+  if (!relativePath || relativePath === '..' || relativePath.startsWith('../')) {
     throw new Error(`unsafe snapshot path ${originalPath}`);
   }
 }

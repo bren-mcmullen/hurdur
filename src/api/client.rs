@@ -141,8 +141,6 @@ fn set_timeout_best_effort(
     };
     match result {
         Ok(()) => Ok(()),
-        #[cfg(windows)]
-        Err(err) if err.kind() == io::ErrorKind::Unsupported => Ok(()),
         Err(err) => Err(err),
     }
 }
@@ -206,8 +204,6 @@ impl Read for DeadlineReader<'_> {
                     "server status probe timed out",
                 ));
             }
-            // Windows named pipes have no read timeout; peek-before-read keeps
-            // both idle and partial responses subject to the same deadline.
             match crate::ipc::poll_local_stream_read_count(self.stream, buffer)? {
                 crate::ipc::LocalStreamReadCount::Data(count) => return Ok(count),
                 crate::ipc::LocalStreamReadCount::Closed => return Ok(0),

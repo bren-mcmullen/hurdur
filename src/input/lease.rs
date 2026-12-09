@@ -301,14 +301,8 @@ mod tests {
     fn physical_generated_slash(repeat_count: u16) -> TerminalKey {
         TerminalKey::new(KeyCode::Char('/'), KeyModifiers::SHIFT)
             .with_generated_text(Some("/".to_owned()))
-            .with_windows_record(crate::input::WindowsKeyRecord {
-                key_down: true,
-                repeat_count,
-                virtual_key_code: 0x37,
-                virtual_scan_code: 0x08,
-                unicode: u16::from(b'/'),
-                control_key_state: 0x0010,
-            })
+            .with_repeat_count(repeat_count)
+            .with_physical_key(0x08)
     }
 
     #[test]
@@ -352,16 +346,8 @@ mod tests {
 
     #[test]
     fn duplicate_physical_press_normalizes_for_forwarded_and_consumed_leases() {
-        let record = crate::input::WindowsKeyRecord {
-            key_down: true,
-            repeat_count: 1,
-            virtual_key_code: 65,
-            virtual_scan_code: 30,
-            unicode: 97,
-            control_key_state: 0,
-        };
         let physical =
-            TerminalKey::new(KeyCode::Char('a'), KeyModifiers::empty()).with_windows_record(record);
+            TerminalKey::new(KeyCode::Char('a'), KeyModifiers::empty()).with_physical_key(30);
         let lease_key = InputLeaseKey::new(7, &physical);
         let mut leases = Leases::default();
 
@@ -458,16 +444,8 @@ mod tests {
 
     #[test]
     fn physical_and_semantic_identities_do_not_collide() {
-        let record = crate::input::WindowsKeyRecord {
-            key_down: true,
-            repeat_count: 1,
-            virtual_key_code: 65,
-            virtual_scan_code: 30,
-            unicode: 97,
-            control_key_state: 0,
-        };
         let physical =
-            TerminalKey::new(KeyCode::Char('a'), KeyModifiers::empty()).with_windows_record(record);
+            TerminalKey::new(KeyCode::Char('a'), KeyModifiers::empty()).with_physical_key(30);
         let semantic = TerminalKey::new(KeyCode::Char('a'), KeyModifiers::empty());
 
         assert_ne!(

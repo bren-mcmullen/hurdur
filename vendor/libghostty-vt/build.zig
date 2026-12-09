@@ -166,13 +166,7 @@ pub fn build(b: *std.Build) !void {
         // so that dep.artifact("ghostty-vt-static") works.
         libghostty_vt_static.install(b.getInstallStep());
     } else {
-        // If we're not a dependency, we rename the static lib to
-        // be idiomatic. On Windows, we use a distinct name to avoid
-        // colliding with the DLL import library (ghostty-vt.lib).
-        const static_lib_name = if (config.target.result.os.tag == .windows)
-            "ghostty-vt-static.lib"
-        else
-            "libghostty-vt.a";
+        const static_lib_name = "libghostty-vt.a";
         b.getInstallStep().dependOn(&b.addInstallLibFile(
             libghostty_vt_static.output,
             static_lib_name,
@@ -229,10 +223,7 @@ pub fn build(b: *std.Build) !void {
         // build on macOS this way ironically so we need to fix that.
         if (!config.target.result.os.tag.isDarwin()) {
             lib_shared.installHeader(); // Only need one header
-            if (config.target.result.os.tag == .windows) {
-                lib_shared.install("ghostty-internal.dll");
-                lib_static.install("ghostty-internal-static.lib");
-            } else {
+            {
                 lib_shared.install("ghostty-internal.so");
                 lib_static.install("ghostty-internal.a");
             }

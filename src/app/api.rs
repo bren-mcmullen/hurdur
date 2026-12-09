@@ -17,8 +17,6 @@ use super::{api_helpers::pane_agent_status, App, Mode, OverlayPaneState, ToastKi
 use crate::events::AppEvent;
 
 const API_NOTIFICATION_RATE_LIMIT: Duration = Duration::from_secs(1);
-#[cfg(windows)]
-const WINDOWS_POWERSHELL_AGENT_EXIT_RESPAWN_GRACE: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RuntimeExitAction {
@@ -557,25 +555,9 @@ impl App {
         &self,
         terminal: &crate::terminal::TerminalState,
     ) -> bool {
-        #[cfg(not(windows))]
         {
             let _ = terminal;
             false
-        }
-
-        #[cfg(windows)]
-        {
-            if !terminal.agent_process_exited_within(
-                Instant::now(),
-                WINDOWS_POWERSHELL_AGENT_EXIT_RESPAWN_GRACE,
-            ) {
-                return false;
-            }
-
-            crate::pane::uses_windows_powershell_pane_shell(crate::pane::PaneShellConfig::new(
-                &self.state.default_shell,
-                self.state.shell_mode,
-            ))
         }
     }
 
@@ -1385,11 +1367,6 @@ fn agent_manifest_info(
 #[cfg(test)]
 pub(super) mod test_support {
     pub(crate) fn exiting_test_command() -> &'static str {
-        #[cfg(windows)]
-        {
-            "C:\\Windows\\System32\\whoami.exe"
-        }
-        #[cfg(not(windows))]
         {
             "/usr/bin/true"
         }
@@ -1599,8 +1576,6 @@ mod tests {
             runtime.test_wait_for_detection_reads(1).await;
             (runtime, events)
         };
-        #[cfg(not(unix))]
-        let reset_notify = runtime.agent_detection_reset_notify_for_test();
         app.terminal_runtimes.insert(terminal_id.clone(), runtime);
 
         let response = app.handle_api_request(crate::api::schema::Request {
@@ -1622,13 +1597,6 @@ mod tests {
             .unwrap()
             .test_wait_for_detection_reads(2)
             .await;
-        #[cfg(not(unix))]
-        tokio::time::timeout(
-            std::time::Duration::from_millis(50),
-            reset_notify.notified(),
-        )
-        .await
-        .expect("manual manifest reload should reset detection runtimes");
     }
 
     #[tokio::test]
@@ -2335,64 +2303,6 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
-    #[test]
-    fn windows_powershell_exit_after_agent_process_exit_respawns_shell() {
-        let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
-        let mut app = App::new(
-            &crate::config::Config::default(),
-            crate::app::AppPolicy::TEST,
-            None,
-            api_rx,
-            crate::api::EventHub::default(),
-        );
-        let workspace = crate::workspace::Workspace::test_new("powershell");
-        let pane_id = workspace.tabs[0].root_pane;
-        app.state.workspaces = vec![workspace];
-        app.state.ensure_test_terminals();
-        app.state.default_shell = "powershell.exe".into();
-        app.state.shell_mode = crate::config::ShellModeConfig::NonLogin;
-
-        app.handle_internal_event(AppEvent::StateChanged {
-            pane_id,
-            agent: Some(crate::detect::Agent::OpenCode),
-            state: AgentState::Idle,
-            visible_blocker: false,
-            visible_working: false,
-            process_exited: true,
-            observed_at: std::time::Instant::now(),
-        });
-
-        assert_eq!(
-            app.runtime_exit_action(pane_id),
-            RuntimeExitAction::RespawnShell
-        );
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_powershell_exit_without_recent_agent_process_exit_closes_pane() {
-        let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
-        let mut app = App::new(
-            &crate::config::Config::default(),
-            crate::app::AppPolicy::TEST,
-            None,
-            api_rx,
-            crate::api::EventHub::default(),
-        );
-        let workspace = crate::workspace::Workspace::test_new("powershell");
-        let pane_id = workspace.tabs[0].root_pane;
-        app.state.workspaces = vec![workspace];
-        app.state.ensure_test_terminals();
-        app.state.default_shell = "powershell.exe".into();
-        app.state.shell_mode = crate::config::ShellModeConfig::NonLogin;
-
-        assert_eq!(
-            app.runtime_exit_action(pane_id),
-            RuntimeExitAction::ClosePane
-        );
-    }
-
     #[test]
     fn stalled_worktree_runtime_exit_closes_pane() {
         let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
@@ -2408,26 +2318,6 @@ mod tests {
         let terminal_id = workspace.terminal_id(pane_id).cloned().unwrap();
         app.state.workspaces = vec![workspace];
         app.state.ensure_test_terminals();
-        #[cfg(windows)]
-        {
-            app.state.default_shell = "powershell.exe".into();
-            app.state.shell_mode = crate::config::ShellModeConfig::NonLogin;
-            let terminal = app.state.terminals.get_mut(&terminal_id).unwrap();
-            terminal.set_detected_state(Some(Agent::Codex), AgentState::Working);
-            terminal.set_detected_state_with_screen_signals_at(
-                Some(Agent::Codex),
-                AgentState::Idle,
-                false,
-                false,
-                false,
-                true,
-                std::time::Instant::now(),
-            );
-            assert_eq!(
-                app.runtime_exit_action(pane_id),
-                RuntimeExitAction::RespawnShell
-            );
-        }
         app.pending_worktree_remove_runtime_exits.insert(pane_id, 1);
         app.pending_worktree_remove_runtime_restores
             .insert(pane_id, 8);

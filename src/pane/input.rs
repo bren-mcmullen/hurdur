@@ -86,7 +86,7 @@ pub(super) fn ghostty_key_event_from_terminal_key(
         code => event.set_key(ghostty_key_from_key_code(code)?),
     }
     event.set_mods(mods);
-    event.set_composing(key.is_windows_dead_key());
+    event.set_composing(key.is_composing());
 
     Some(event)
 }

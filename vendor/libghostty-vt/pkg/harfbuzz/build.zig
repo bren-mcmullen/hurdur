@@ -107,12 +107,7 @@ fn buildLib(b: *std.Build, options: anytype) !*std.Build.Step.Compile {
             .target = target,
             .optimize = optimize,
             .link_libc = true,
-            // On MSVC, we must not use linkLibCpp because Zig unconditionally
-            // passes -nostdinc++ and then adds its bundled libc++/libc++abi
-            // include paths, which conflict with MSVC's own C++ runtime
-            // headers. The MSVC SDK include directories (added via linkLibC)
-            // contain both C and C++ headers, so linkLibCpp is not needed.
-            .link_libcpp = target.result.abi != .msvc,
+            .link_libcpp = true,
         }),
         .linkage = .static,
     });
@@ -128,16 +123,7 @@ fn buildLib(b: *std.Build, options: anytype) !*std.Build.Step.Compile {
     try flags.appendSlice(b.allocator, &.{
         "-DHAVE_STDBOOL_H",
     });
-    // Disable ubsan for MSVC: Zig's ubsan runtime cannot be bundled
-    // on Windows (LNK4229), leaving __ubsan_handle_* unresolved when
-    // the static archive is consumed by an external linker.
-    if (target.result.abi == .msvc) {
-        try flags.appendSlice(b.allocator, &.{
-            "-fno-sanitize=undefined",
-            "-fno-sanitize-trap=undefined",
-        });
-    }
-    if (target.result.os.tag != .windows) {
+    {
         try flags.appendSlice(b.allocator, &.{
             "-DHAVE_UNISTD_H",
             "-DHAVE_SYS_MMAN_H",
@@ -267,16 +253,7 @@ const HarfBuzzC = struct {
             try flag_builder.appendSlice(b.allocator, &.{
                 "-DHAVE_STDBOOL_H",
             });
-            // Disable ubsan for MSVC: Zig's ubsan runtime cannot be bundled
-            // on Windows (LNK4229), leaving __ubsan_handle_* unresolved when
-            // the static archive is consumed by an external linker.
-            if (options.target.result.abi == .msvc) {
-                try flag_builder.appendSlice(b.allocator, &.{
-                    "-fno-sanitize=undefined",
-                    "-fno-sanitize-trap=undefined",
-                });
-            }
-            if (options.target.result.os.tag != .windows) {
+            {
                 try flag_builder.appendSlice(b.allocator, &.{
                     "-DHAVE_UNISTD_H",
                     "-DHAVE_SYS_MMAN_H",

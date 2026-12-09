@@ -1,15 +1,9 @@
 use super::*;
 
 fn checkout_path_preview(root: &str, repo: &str, branch: &str) -> String {
-    // This is an endpoint path, not a path on the machine drawing the dialog.
-    let separator = if !root.starts_with('/') && root.contains('\\') {
-        '\\'
-    } else {
-        '/'
-    };
     format!(
-        "{}{separator}{repo}{separator}{}",
-        root.trim_end_matches(separator),
+        "{}/{repo}/{}",
+        root.trim_end_matches('/'),
         crate::worktree::branch_to_path_slug(branch)
     )
 }
@@ -551,18 +545,10 @@ mod path_tests {
     use super::checkout_path_preview;
 
     #[test]
-    fn endpoint_path_style_is_independent_of_the_client_os() {
+    fn checkout_path_preview_joins_branch_slug_to_root() {
         assert_eq!(
             checkout_path_preview("/worktrees/", "repo", "feature/a"),
             "/worktrees/repo/feature-a"
-        );
-        assert_eq!(
-            checkout_path_preview(r"C:\worktrees\", "repo", "feature/a"),
-            r"C:\worktrees\repo\feature-a"
-        );
-        assert_eq!(
-            checkout_path_preview(r"\\server\share", "repo", "feature/a"),
-            r"\\server\share\repo\feature-a"
         );
     }
 }

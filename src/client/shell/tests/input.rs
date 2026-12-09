@@ -683,25 +683,11 @@ fn physical_release_uses_the_leased_press_code_with_current_modifiers() {
     state.set_snapshot(Box::new(snapshot()));
     state.set_pane_surface(surface());
     let press = crate::input::TerminalKey::new(KeyCode::Char('x'), KeyModifiers::empty())
-        .with_windows_record(crate::input::WindowsKeyRecord {
-            key_down: true,
-            repeat_count: 1,
-            virtual_key_code: 0x58,
-            virtual_scan_code: 0x2d,
-            unicode: 0,
-            control_key_state: 0,
-        });
+        .with_physical_key(0x2d);
     state.handle_raw_events(vec![RawInputEvent::Key(press)]);
     let release = crate::input::TerminalKey::new(KeyCode::Char('z'), KeyModifiers::SHIFT)
         .with_kind(crossterm::event::KeyEventKind::Release)
-        .with_windows_record(crate::input::WindowsKeyRecord {
-            key_down: false,
-            repeat_count: 1,
-            virtual_key_code: 0x5a,
-            virtual_scan_code: 0x2d,
-            unicode: 0,
-            control_key_state: 0x0010,
-        });
+        .with_physical_key(0x2d);
 
     let outcome = state.handle_raw_events(vec![RawInputEvent::Key(release)]);
 

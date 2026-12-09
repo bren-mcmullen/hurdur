@@ -59,7 +59,6 @@ pub fn deinit(self: *OpenGL) void {
     self.* = undefined;
 }
 
-/// 32-bit windows cross-compilation breaks with `.c` for some reason, so...
 const gl_debug_proc_callconv =
     @typeInfo(
         @typeInfo(

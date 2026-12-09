@@ -40,14 +40,6 @@ pub const sys = terminal.sys;
 
 /// A tiny, blocking `std.Io` implementation optimized for binary size.
 ///
-/// Constructing a `Terminal` requires a `std.Io` for features that touch
-/// the filesystem (e.g. Kitty graphics file transmission). Embedders that
-/// don't have their own `Io` can use `TinyIo` (e.g.
-/// `(TinyIo.init).io()`) instead of `std.Io.Threaded` to avoid linking
-/// Threaded's full vtable (networking, process spawning, async
-/// machinery, etc.), which is worth roughly 110KB of binary size on
-/// macOS and 370KB on Windows. See the TinyIo docs for the exact
-/// tradeoffs.
 pub const TinyIo = @import("lib/TinyIo.zig");
 
 pub const apc = terminal.apc;
@@ -164,24 +156,10 @@ pub const unicode = struct {
     pub const graphemeWidth = unicode_pkg.graphemeWidth;
 };
 
-/// Used for MSVC builds (see below)
-var msvc_fltused: c_int = 1;
-
 comptime {
     // If we're building the C library (vs. the Zig module) then
     // we want to reference the C API so that it gets exported.
     if (@import("root") == lib) {
-        // MSVC requires this marker whenever floating-point code is present.
-        // Zig's compiler_rt only provides it when libc is not linked.
-        if (builtin.os.tag == .windows and
-            builtin.abi == .msvc and
-            builtin.link_mode == .static)
-        {
-            @export(
-                &msvc_fltused,
-                .{ .name = "_fltused" },
-            );
-        }
 
         // Force-reference our memset override so its export is
         // emitted. This must stay inside the root guard so that

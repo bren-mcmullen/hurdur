@@ -8,7 +8,7 @@ This checkout is `bren-mcmullen/hurdur`, a personal fork of Herdr (`origin` =
 the fork, `upstream` = `herdrdev/herdr`). Treat it as a private custom fork
 under the external contributor guardrail: commit and push to the fork, but never
 push to, open issues on, or open pull requests against `herdrdev/herdr`.
-Maintainer and local Can machine workflows do not apply. Universal project rules
+Maintainer workflows do not apply. Universal project rules
 still do.
 
 Every fork change must keep `git merge upstream/master` as conflict-free as
@@ -25,7 +25,7 @@ possible:
 
 These instructions are layered.
 
-- Unless a section explicitly says it is maintainer-only, local-machine-only, or
+- Unless a section explicitly says it is maintainer-only or
   external-contributor-only, treat it as universal project guidance.
 - Universal project rules apply to every agent working on Herdr, including forks.
 - Maintainer accounts are listed in `.github/MAINTAINERS`. Treat the acting
@@ -34,10 +34,6 @@ These instructions are layered.
   authenticated account has write access to that repository. If any condition
   cannot be verified, skip maintainer workflow and follow the external
   contributor guardrail instead.
-- Local Can machine workflow applies only on Can's own workstation or Windows
-  VM setup, for example when `/home/can/Projects/herdr`, `HERDR_ENV=1`, or the
-  `windows-wirt` SSH alias exists. If those facts are not true, skip local
-  machine workflow.
 - External contributor guardrail applies whenever the acting GitHub account is
   not a verified maintainer, the work is happening in a fork, or the account
   cannot be determined.
@@ -159,18 +155,6 @@ just check              # formatting check + cargo nextest + maintenance script 
 
 Run `just check` before committing unless Can explicitly accepts narrower validation. Do not bypass failing checks; fix the failure or explain exactly why a narrower check is enough.
 
-Windows MSVC cross-compilation from Unix requires SDK/CRT headers and libraries.
-Install `xwin` with `cargo install xwin --locked`, then run
-`just setup-windows-cross` once and accept Microsoft's SDK license when prompted.
-This downloads the SDK directly from Microsoft; no Windows machine is required.
-The SDK and Zig libc configuration live at `~/.local/share/herdr/windows-cross/`,
-shared by worktrees. `just windows-lint` and the Windows stage of `just check`
-use this configuration automatically. To use another SDK, set
-`LIBGHOSTTY_VT_WINDOWS_LIBC` to its Zig libc configuration file.
-Setup accepts `--accept-license` for explicit noninteractive license acceptance;
-normal checks never download the SDK. Native Windows builds auto-detect their
-installed SDK. Native Linux/macOS builds do not need the Windows SDK.
-
 Unit tests live next to the code (`#[cfg(test)] mod tests`). New `AppState` or `Workspace` behavior should be testable with `AppState::test_new()` and `Workspace::test_new()` without PTYs.
 
 For broad refactors or release-risk regressions, classify the risk before editing. Treat changes as refactor-risk when they touch two or more core surfaces, persisted state, protocol/API IDs, workspace/tab/pane identity, restore/handoff, agent detection authority, or UI/input state projection. Before moving code, identify the protected behavior and add or name characterization tests. Identity/state refactors should use the test-only invariants `AppState::assert_invariants_for_test()` or `Workspace::assert_invariants_for_test()` with adversarial state from `AppState::test_with_adversarial_identity_state()` or `Workspace::test_adversarial_identity_state()`. Run a roundtable for broad refactors and release-risk regressions, not for routine local fixes.
@@ -183,35 +167,6 @@ server:
 ```bash
 env -u HERDR_SOCKET_PATH -u HERDR_CLIENT_SOCKET_PATH cargo run -- <command>
 ```
-
-## Local Can Machine Workflow
-
-This section applies only on Can's workstation or Windows VM setup when the
-acting GitHub account is `ogulcancelik`. Other verified maintainers skip this
-local-machine section but continue following maintainer workflow. Everyone else
-follows the external contributor guardrail.
-
-### Windows VM validation
-
-The Windows VM is for final/manual Windows validation, not normal agent work.
-Connect to it with the `windows-wirt` SSH alias.
-
-Use the single reusable checkout at `C:\work\repo`. Do not create additional
-persistent Herdr clones or worktrees on the VM. The Windows account is already
-named `herdr`, so avoid paths like `C:\Users\herdr\herdr`.
-
-Before validating a fix on Windows, sync or apply the Linux worktree changes
-into `C:\work\repo`, then run the needed Windows build or test commands there.
-Reuse the shared Rust caches under `C:\Users\herdr\.cargo` and
-`C:\Users\herdr\.rustup`. Do not use WSL on the VM. The VM may have a newer
-Zig on `PATH`; Herdr currently requires Zig 0.16.0, so set
-`$env:ZIG = "C:\Users\herdr\zig-0.16.0\zig.exe"` before running Cargo commands
-that build the vendored libghostty-vt.
-
-After validation, leave `C:\work\repo` clean. Remove temporary files and delete
-`C:\work\repo\target` when disk space is tight, but keep the shared Cargo and
-Rustup caches. Unless Can explicitly asks to keep the patched tree for more
-manual testing, reset `C:\work\repo` back to a clean checkout before finishing.
 
 ## Agent Detection Updates
 
@@ -270,7 +225,7 @@ Do not use GitHub closing keywords like `fixes #<issue-number>`, `closes #<issue
 ## Code Conventions
 
 - Rust: no `unwrap()` in production code. Use `tracing` for logging. Use `#[allow]` only with a comment explaining why.
-- Rust platform-specific code must be compile-gated. Put OS APIs and substantial OS behavior in `src/platform/`; when platform checks are needed elsewhere, use `#[cfg(windows)]`, `#[cfg(unix)]`, or target-specific `#[cfg(...)]` on imports, fields, functions, impls, and match arms so Windows-only code does not compile into Unix builds and Unix-only code does not compile into Windows builds. Use `cfg!(...)` only for pure cross-platform policy constants whose branches both compile on every target.
+- Rust platform-specific code must be compile-gated. Put OS APIs and substantial OS behavior in `src/platform/` and use target-specific attributes on imports, fields, functions, impls, and match arms where needed. Use `cfg!(...)` only for pure cross-platform policy constants whose branches both compile on every target.
 - Don't add dependencies without a reason. Check whether existing dependencies cover the need first.
 - Integration asset versions (`HERDR_INTEGRATION_VERSION` markers and matching `*_INTEGRATION_VERSION` constants) are migration versions relative to the latest released tag, not per-commit counters on `master`. If an integration asset changes multiple times between releases, bump it once from the version in the latest release.
 - When changing the server/client wire protocol, compare `src/protocol/wire.rs::PROTOCOL_VERSION` against protocols published in both stable and preview releases. Bump it when the current source protocol has already been published in either channel and the wire format changes incompatibly. Do not bump it again for multiple incompatible changes before that protocol is published. Update hardcoded protocol expectations and manual protocol fixtures in tests.
@@ -321,17 +276,12 @@ Only the Herdr package version in Cargo.toml/Cargo.lock, changelogs, staged READ
 
 GitHub Actions builds binaries, creates the GitHub release, closes issues using the recorded previous stable boundary, snapshots the tagged docs, and updates `distribution/latest.json`. It applies only the release-preparation diff back to master with a three-way merge, preserving newer development. A conflict stops distribution publication and needs manual resolution; do not resolve it by copying the whole release tree over master. Remove temporary release/hotfix branches after publication and metadata reconciliation. The private website repository owns rendering and deployment.
 
-Before the first stable Windows release, publish and verify a preview containing stable-channel support. Existing Windows preview users need that preview before `herdr channel set stable` can migrate them.
-
-The release workflows must publish these five assets:
+The release workflows must publish these four assets:
 
 - `herdr-linux-x86_64`
 - `herdr-linux-aarch64`
 - `herdr-macos-x86_64`
 - `herdr-macos-aarch64`
-- `herdr-windows-x86_64.zip`
-
-The Windows archive must contain `herdr.exe` and its app-local ConPTY runtime. Do not publish a bare executable as the stable Windows asset.
 
 `nix/package.nix` imports `Cargo.lock` directly with `cargoLock.lockFile`, so release version bumps do not require a separate Nix cargo hash update. If Cargo git dependencies are added later, add the required `cargoLock.outputHashes` entries as part of that dependency change.
 

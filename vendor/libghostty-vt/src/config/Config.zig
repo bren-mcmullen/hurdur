@@ -2146,12 +2146,6 @@ keybind: Keybinds = .{},
 ///
 /// The default value is `auto`.
 ///
-/// For the sake of backwards compatibility and convenience, this setting also
-/// accepts boolean true and false values. If set to `true`, this is equivalent
-/// to `auto`. If set to `false`, this is equivalent to `none`.
-/// This is convenient for users who live primarily on systems that don't
-/// differentiate between client and server-side decorations (e.g. macOS and
-/// Windows).
 ///
 /// The "toggle_window_decorations" keybind action can be used to create
 /// a keybinding to toggle this setting at runtime.
@@ -2239,7 +2233,6 @@ keybind: Keybinds = .{},
 /// exactly match this configuration. If window decorations are disabled (see
 /// `window-decoration`), then this will work as expected.
 ///
-/// Windows smaller than 10 wide by 4 high are not allowed.
 @"window-height": u32 = 0,
 @"window-width": u32 = 0,
 
@@ -3516,9 +3509,6 @@ keybind: Keybinds = .{},
 /// If true, Ghostty exposes and handles the built-in AppleScript dictionary
 /// on macOS.
 ///
-/// If false, all AppleScript interactions are disabled. This includes
-/// AppleScript commands and AppleScript object lookup for windows, tabs,
-/// and terminals.
 ///
 /// The default is true.
 @"macos-applescript": bool = true,
@@ -4242,7 +4232,6 @@ pub fn loadDefaultFiles(self: *Config, alloc: Allocator) !void {
 /// Load and parse the CLI args.
 pub fn loadCliArgs(self: *Config, alloc_gpa: Allocator) !void {
     switch (builtin.os.tag) {
-        .windows => {},
 
         // Fast-path if we are Linux/BSD and have no args.
         .linux, .freebsd => if (global.args().vector.len <= 1) return,
@@ -4769,24 +4758,6 @@ pub fn finalize(self: *Config) !void {
             }
 
             switch (builtin.os.tag) {
-                .windows => {
-                    if (self.command == null) {
-                        log.warn("no default shell found, will default to using cmd", .{});
-                        self.command = .{ .shell = "cmd.exe" };
-                    }
-
-                    if (wd == .home) {
-                        var environ_map = try global.environMap();
-                        defer environ_map.deinit();
-                        var buf: [std.fs.max_path_bytes]u8 = undefined;
-                        if (try internal_os.home(global.io(), &environ_map, &buf)) |home| {
-                            wd = .{ .path = try alloc.dupe(u8, home) };
-                        } else {
-                            wd = .inherit;
-                        }
-                    }
-                },
-
                 else => {
                     // We need the passwd entry for the remainder
                     const pw = try internal_os.passwd.get(alloc);
@@ -5279,10 +5250,6 @@ pub const ChangeIterator = struct {
 /// as possible because magic sucks, but each place is well documented.
 fn probableCliEnvironment() bool {
     switch (builtin.os.tag) {
-        // Windows has its own problems, just ignore it for now since
-        // its not a real supported target and GTK via WSL2 assuming
-        // single instance is probably fine.
-        .windows => return false,
 
         // On macOS, we don't want to detect `open` calls as CLI envs.
         // Our desktop detection on macOS is very accurate due to how
@@ -5296,10 +5263,6 @@ fn probableCliEnvironment() bool {
     // If we have TERM_PROGRAM set to a non-empty value, we assume a graphical
     // terminal environment.
     //
-    // TODO: This is not available on WASI without libc due to the memory
-    // allocation requirement. This restricts this function to said platforms.
-    // To be fair, the legacy getenv path had more restrictive issues (no WASI
-    // period, or Windows for that matter).
     if (global.environ().containsUnemptyConstant("TERM_PROGRAM")) return true;
 
     // CLI arguments makes things probable
@@ -6607,8 +6570,6 @@ pub const Keybinds = struct {
                 .paste_from_clipboard,
             );
 
-            // On non-MacOS desktop envs (Windows, KDE, Gnome, Xfce), ctrl+insert is an
-            // alt keybinding for Copy and shift+ins is an alt keybinding for Paste
             //
             // The order of these blocks is important. The *last* added keybind for a given action is
             // what will display in the menu. We want the more typical keybinds after this block to be
@@ -10059,12 +10020,7 @@ pub const Theme = struct {
         // actually valid for setting a light/dark mode pair but I anticipate
         // it'll be a common typo.
         //
-        // On Windows, a colon at index 1 is a drive letter (e.g. C:\...)
-        // and should not trigger light/dark pair parsing.
-        const has_colon = if (comptime builtin.os.tag == .windows)
-            if (std.mem.indexOf(u8, input, ":")) |idx| idx != 1 else false
-        else
-            std.mem.indexOf(u8, input, ":") != null;
+        const has_colon = std.mem.indexOf(u8, input, ":") != null;
         if (std.mem.indexOf(u8, input, ",") != null or
             std.mem.indexOf(u8, input, "=") != null or
             has_colon)

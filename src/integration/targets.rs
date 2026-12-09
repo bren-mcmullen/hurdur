@@ -8,9 +8,6 @@ use super::claude_settings::{
     install as install_claude_settings, uninstall as uninstall_claude_settings,
 };
 use super::command::hook_command;
-#[cfg(windows)]
-use super::command::powershell_encoded_hook_command;
-#[cfg(not(windows))]
 use super::command::shell_single_quote;
 use super::config_edit::{
     build_codex_config_with_hooks, build_kimi_config_with_hooks, ensure_command_hook,
@@ -1475,11 +1472,6 @@ pub(crate) fn uninstall_cursor() -> io::Result<CursorUninstallResult> {
 }
 
 pub(crate) fn mastracode_hook_command(hook_path: &Path, action: &str) -> String {
-    #[cfg(windows)]
-    {
-        powershell_encoded_hook_command(hook_path, action)
-    }
-    #[cfg(not(windows))]
     {
         hook_command(hook_path, Some(action))
     }
@@ -1631,11 +1623,6 @@ pub(crate) fn install_antigravity_cli() -> io::Result<AntigravityCliInstallPaths
 }
 
 pub(crate) fn antigravity_cli_hook_command(hook_path: &Path, action: &str) -> String {
-    #[cfg(windows)]
-    {
-        powershell_encoded_hook_command(hook_path, action)
-    }
-    #[cfg(not(windows))]
     {
         hook_command(hook_path, Some(action))
     }
@@ -1698,11 +1685,6 @@ pub(crate) fn uninstall_antigravity_cli() -> io::Result<AntigravityCliUninstallR
 /// The complete Herdr-owned Grok hook config. Installation and status share
 /// this value so any config drift is reported as outdated.
 fn grok_hook_command(hook_path: &Path) -> String {
-    #[cfg(windows)]
-    {
-        hook_command(hook_path, Some("session"))
-    }
-    #[cfg(not(windows))]
     {
         format!(
             "sh {} session",

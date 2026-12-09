@@ -68,28 +68,12 @@
 #  define FC_CONFIG_PATH "fonts.conf"
 #endif
 
-#ifdef _WIN32
-#  define FC_LIKELY(expr)   (expr)
-#  define FC_UNLIKELY(expr) (expr)
-#else
 #  define FC_LIKELY(expr)   (__builtin_expect (((expr) ? 1 : 0), 1))
 #  define FC_UNLIKELY(expr) (__builtin_expect (((expr) ? 1 : 0), 0))
-#endif
 
-#ifdef _WIN32
-#  include "fcwindows.h"
-typedef UINT (WINAPI *pfnGetSystemWindowsDirectory) (LPSTR, UINT);
-typedef HRESULT (WINAPI *pfnSHGetFolderPathA) (HWND, int, HANDLE, DWORD, LPSTR);
-extern pfnGetSystemWindowsDirectory pGetSystemWindowsDirectory;
-extern pfnSHGetFolderPathA          pSHGetFolderPathA;
-#  define FC_SEARCH_PATH_SEPARATOR ';'
-#  define FC_DIR_SEPARATOR         '\\'
-#  define FC_DIR_SEPARATOR_S       "\\"
-#else
 #  define FC_SEARCH_PATH_SEPARATOR ':'
 #  define FC_DIR_SEPARATOR         '/'
 #  define FC_DIR_SEPARATOR_S       "/"
-#endif
 
 #ifdef PATH_MAX
 #  define FC_PATH_MAX PATH_MAX
@@ -661,24 +645,6 @@ struct _FcValuePromotionBuffer {
     } u;
 };
 
-#ifdef _WIN32
-typedef _locale_t FcLocale;
-typedef enum _FcLocaleMask {
-    FC_LC_CTYPE = LC_CTYPE,
-    FC_LC_NUMERIC = LC_NUMERIC,
-    FC_LC_TIME = LC_TIME,
-    FC_LC_COLLATE = LC_COLLATE,
-    FC_LC_MONETARY = LC_MONETARY,
-    FC_LC_MESSAGES = LC_ALL, /* not available */
-    FC_LC_PAPER = LC_ALL,
-    FC_LC_NAME = LC_ALL,
-    FC_LC_ADDRESS = LC_ALL,
-    FC_LC_TELEPHONE = LC_ALL,
-    FC_LC_MEASUREMENT = LC_ALL,
-    FC_LC_IDENTIFICATION = LC_ALL,
-    FC_LC_ALL = LC_ALL,
-} FcLocaleMask;
-#else
 typedef locale_t FcLocale;
 typedef enum _FcLocaleMask {
     FC_LC_CTYPE = LC_CTYPE_MASK,
@@ -719,7 +685,6 @@ typedef enum _FcLocaleMask {
 #endif
     FC_LC_ALL = LC_ALL_MASK,
 } FcLocaleMask;
-#endif
 
 /* fccache.c */
 
@@ -970,10 +935,8 @@ FcReadLink (const FcChar8 *pathname,
 FcPrivate FcLocale
 FcLocaleCreate (FcLocaleMask mask, const char *locale);
 
-#ifndef _WIN32
 FcPrivate FcLocale
 FcLocaleSetCurrent (FcLocale loc);
-#endif
 
 FcPrivate void
 FcLocaleDestroy (FcLocale locale);

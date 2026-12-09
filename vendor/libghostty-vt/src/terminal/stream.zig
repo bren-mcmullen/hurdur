@@ -1380,7 +1380,7 @@ pub fn Stream(comptime H: type) type {
             const c0: ansi.C0 = @enumFromInt(c);
             if (comptime debug) log.info("execute: {f}", .{c0});
             switch (c0) {
-                // We ignore SOH/STX: https://github.com/microsoft/terminal/issues/10786
+                // Ignore SOH/STX in this state.
                 .NUL, .SOH, .STX => {},
 
                 .ENQ => self.handler.vt(.enquiry, {}),

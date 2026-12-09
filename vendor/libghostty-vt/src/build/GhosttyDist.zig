@@ -188,7 +188,6 @@ const lib_vt_excludes = &[_][]const u8{
     "dist/doxygen",
     "dist/linux",
     "dist/macos",
-    "dist/windows",
     "flatpak",
     "snap",
     "po",

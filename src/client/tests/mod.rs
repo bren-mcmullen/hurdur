@@ -194,35 +194,6 @@ impl Drop for EnvVarGuard {
     }
 }
 
-#[test]
-fn windows_virtual_terminal_input_mode_sets_only_vti_bit() {
-    assert_eq!(windows_virtual_terminal_input_mode(0x01f0), 0x03f0);
-    assert_eq!(windows_virtual_terminal_input_mode(0x03f0), 0x03f0);
-}
-
-#[test]
-fn windows_win32_input_mode_defaults_to_win32_and_honors_probe() {
-    let _guard = env_lock().lock().unwrap();
-    let _removed =
-        EnvVarsRemovedGuard::new(&["HERDR_WINDOWS_INPUT_PROBE", "SSH_CONNECTION", "SSH_TTY"]);
-
-    assert!(windows_win32_input_mode_enabled());
-    {
-        let _ssh = EnvVarGuard::set("SSH_CONNECTION", "1 2 3 4");
-        assert!(windows_win32_input_mode_enabled());
-        let _probe = EnvVarGuard::set("HERDR_WINDOWS_INPUT_PROBE", "WiN32");
-        assert!(windows_win32_input_mode_enabled());
-    }
-    {
-        let _ssh = EnvVarGuard::set("SSH_TTY", "terminal");
-        assert!(windows_win32_input_mode_enabled());
-        let _probe = EnvVarGuard::set("HERDR_WINDOWS_INPUT_PROBE", "vT");
-        assert!(!windows_win32_input_mode_enabled());
-    }
-    let _probe = EnvVarGuard::set("HERDR_WINDOWS_INPUT_PROBE", "win32");
-    assert!(windows_win32_input_mode_enabled());
-}
-
 struct EnvVarsRemovedGuard {
     previous: Vec<(&'static str, Option<OsString>)>,
 }
@@ -530,11 +501,6 @@ fn write_host_cell_size_query_emits_xtwinops_request() {
 }
 
 #[test]
-fn host_cell_size_query_is_disabled_on_windows() {
-    assert_eq!(should_query_host_cell_size(), !cfg!(windows));
-}
-
-#[test]
 fn cell_size_fallback_prefers_reported_then_previous_size() {
     assert_eq!(cell_size_fallback(0, None), (8, 16));
     assert_eq!(cell_size_fallback(0, Some((11, 22))), (11, 22));
@@ -563,10 +529,7 @@ fn reported_cell_size_is_taken_from_host_cell_size_events() {
 
 #[test]
 fn color_scheme_reports_are_enabled_only_for_full_clients() {
-    assert_eq!(
-        should_enable_host_color_scheme_reports(true),
-        !cfg!(windows)
-    );
+    assert!(should_enable_host_color_scheme_reports(true));
     assert!(!should_enable_host_color_scheme_reports(false));
 }
 

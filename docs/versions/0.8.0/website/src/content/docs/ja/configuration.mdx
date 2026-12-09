@@ -13,7 +13,6 @@ Herdr は次の場所から設定を読み込みます:
 
 ```text
 Linux and macOS: ~/.config/herdr/config.toml
-Windows:          %APPDATA%\herdr\config.toml
 ```
 
 システム上で解決された設定ファイルのパスは、`herdr --help` で確認できます。
@@ -59,7 +58,7 @@ Herdr のグローバルメニューを開いて `reload config` を選ぶこと
 default_shell = "nu"
 ```
 
-未設定または空の場合、Herdr は `$SHELL`、次に Unix では `/bin/sh`、Windows では PowerShell を使います。これは実行ファイル名またはパスであり、シェルのコマンドラインではありません。既存のペインは再作成されるまで現在のシェルを保ちます。カスタムコマンドキーバインドの文字列は、Unix ではペインコマンドに `/bin/sh -c`、デタッチコマンドに `/bin/sh -lc` を通して実行され、Windows では `cmd.exe /d /c` を通して実行されます。
+未設定または空の場合、Herdr は `$SHELL`、次に Unix では `/bin/sh` を使います。これは実行ファイル名またはパスであり、シェルのコマンドラインではありません。既存のペインは再作成されるまで現在のシェルを保ちます。カスタムコマンドキーバインドの文字列は、Unix ではペインコマンドに `/bin/sh -c`、デタッチコマンドに `/bin/sh -lc` を通して実行されます。
 
 新しく作成される対話型ペインのシェルの起動方法を設定します:
 
@@ -188,7 +187,7 @@ width = "80%"
 height = "80%"
 ```
 
-Windows では、代わりに `command = "powershell.exe -NoLogo"` のようなシェルコマンドを使ってください。
+
 シェルを終了するとポップアップが閉じ、タイル表示に戻ります。
 
 `type = "pane"` は一時的なペインを開き、コマンドの終了時に閉じます。
@@ -208,8 +207,6 @@ description = "apply layout"
 任意で `description` を指定できます。指定すると、キーバインドヘルプパネル（`prefix+?` で開く）に、デフォルトの `'custom command'` ラベルの代わりに表示されます。
 
 カスタムコマンドは、利用可能な場合に `HERDR_SOCKET_PATH`、`HERDR_BIN_PATH`、`HERDR_ACTIVE_WORKSPACE_ID`、`HERDR_ACTIVE_TAB_ID`、`HERDR_ACTIVE_PANE_ID`、`HERDR_ACTIVE_PANE_CWD` を受け取ります。Herdr が検出できる場合、シェルコマンドはフォーカス中のペインの作業ディレクトリから実行されます。
-
-Windows では、カスタムコマンド文字列に `cmd.exe /d /c` が使われるため、環境変数には `%HERDR_BIN_PATH%` 構文を使います。PowerShell 構文を実行するには、たとえば `powershell.exe -NoProfile -Command "..."` のように明示的に呼び出してください。
 
 ## テーマ
 
@@ -430,18 +427,14 @@ cjk_ime_agents = ["claude", "pi", "codex"]
 
 ## プレフィックス入力ソースの切り替え
 
-macOS と Windows では、プレフィックスコマンドとプレフィックスから起動したモードがアクティブな間、Herdr が ASCII 対応の入力ソースへ一時的に切り替えるようにできます:
+macOS では、プレフィックスコマンドとプレフィックスから起動したモードがアクティブな間、Herdr が ASCII 対応の入力ソースへ一時的に切り替えるようにできます:
 
 ```toml
 [experimental]
 switch_ascii_input_source_in_prefix = true
 ```
 
-macOS ではその時点の ASCII 対応キーボードレイアウトへ切り替えます。Windows では IME を英語（ASCII）入力へ切り替えます。ターミナル入力に戻るかテキストフィールドに入ると、Herdr は以前の入力ソースを復元します。この設定は他のプラットフォームには影響しません。
-
-:::caution[Windows では韓国語 IME のみ対応]
-Windows でのサポートは現時点で韓国語 IME に限定されています。それ以外の言語の IME を使用している場合、この設定は入力ソースを変更しません。
-:::
+macOS ではその時点の ASCII 対応キーボードレイアウトへ切り替えます。ターミナル入力に戻るかテキストフィールドに入ると、Herdr は以前の入力ソースを復元します。この設定は他のプラットフォームには影響しません。
 
 ## 環境変数
 

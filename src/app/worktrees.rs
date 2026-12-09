@@ -1,12 +1,6 @@
 use super::App;
 
 impl App {
-    pub(crate) fn should_shutdown_workspace_terminal_runtimes_for_worktree_remove(
-        force: bool,
-    ) -> bool {
-        force || cfg!(windows)
-    }
-
     pub(crate) fn close_removed_linked_worktree_workspace(&mut self, ws_idx: usize) {
         let removed_workspace_was_active = self.state.active == Some(ws_idx);
         let parent_key = self
@@ -61,19 +55,5 @@ impl App {
             self.shutdown_terminal_runtime(terminal_id);
         }
         shutdown_panes
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::App;
-
-    #[test]
-    fn worktree_remove_runtime_shutdown_policy_preserves_windows_safe_remove() {
-        assert_eq!(
-            App::should_shutdown_workspace_terminal_runtimes_for_worktree_remove(false),
-            cfg!(windows)
-        );
-        assert!(App::should_shutdown_workspace_terminal_runtimes_for_worktree_remove(true));
     }
 }

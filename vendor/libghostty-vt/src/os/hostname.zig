@@ -16,14 +16,6 @@ pub fn isLocal(hostname: []const u8) LocalHostnameValidationError!bool {
 
     // If hostname is not "localhost" it must match our hostname.
     switch (builtin.os.tag) {
-        .windows => {
-            const windows = @import("windows.zig");
-            var buf: [256:0]u8 = undefined;
-            var nSize: windows.DWORD = buf.len;
-            if (windows.exp.kernel32.GetComputerNameA(&buf, &nSize) == windows.FALSE) return false;
-            const ourHostname = buf[0..nSize];
-            return std.mem.eql(u8, hostname, ourHostname);
-        },
         else => {
             var buf: [posix.HOST_NAME_MAX]u8 = undefined;
             const ourHostname = try posix.gethostname(&buf);
@@ -38,15 +30,6 @@ test "isLocal returns true when provided hostname is localhost" {
 
 test "isLocal returns true when hostname is local" {
     switch (builtin.os.tag) {
-        .windows => {
-            const windows = @import("windows.zig");
-            var buf: [256:0]u8 = undefined;
-            var nSize: windows.DWORD = buf.len;
-            if (windows.exp.kernel32.GetComputerNameA(&buf, &nSize) == windows.FALSE)
-                return error.GetComputerNameFailed;
-            const localHostname = buf[0..nSize];
-            try std.testing.expect(try isLocal(localHostname));
-        },
         else => {
             var buf: [posix.HOST_NAME_MAX]u8 = undefined;
             const localHostname = try posix.gethostname(&buf);

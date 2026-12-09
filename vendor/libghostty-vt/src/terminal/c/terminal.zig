@@ -51,11 +51,6 @@ pub const default_continuation_max_bytes: usize = 0;
 /// Snapshot decoding creates this before the native terminal exists and
 /// transfers it into the final C wrapper after READY.
 ///
-/// This is TinyIo on every target: it is stateless and supports exactly
-/// the operations the terminal needs at a fraction of the code size of
-/// `std.Io.Threaded` (see lib/TinyIo.zig), on POSIX and Windows alike.
-/// On the remaining targets (e.g. freestanding wasm) TinyIo degrades to
-/// `std.Io.failing`, which is correct: they have no filesystem.
 pub const Io = struct {
     impl: lib.TinyIo,
 

@@ -398,7 +398,7 @@ pub fn send_client_shell_shift_enter(stream: &mut UnixStream, pane_id: &str) -> 
     payload.push(0); // no generated text
     payload.push(0); // does not track release
     payload.push(0); // no physical key id
-    payload.push(0); // no Windows key record
+    payload.push(0); // no legacy key record
 
     stream
         .write_all(&frame_message(&payload))

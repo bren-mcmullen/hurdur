@@ -11,21 +11,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Symbol visibility for shared library builds. On Windows, functions
-// are exported from the DLL when building and imported when consuming.
-// On other platforms with GCC/Clang, functions are marked with default
-// visibility so they remain accessible when the library is built with
-// -fvisibility=hidden. For static library builds, define GHOSTTY_STATIC
-// before including this header to make this a no-op.
+// Define GHOSTTY_STATIC before including this header for static builds.
 #ifndef GHOSTTY_API
 #if defined(GHOSTTY_STATIC)
   #define GHOSTTY_API
-#elif defined(_WIN32) || defined(_WIN64)
-  #ifdef GHOSTTY_BUILD_SHARED
-    #define GHOSTTY_API __declspec(dllexport)
-  #else
-    #define GHOSTTY_API __declspec(dllimport)
-  #endif
 #elif defined(__GNUC__) && __GNUC__ >= 4
   #define GHOSTTY_API __attribute__((visibility("default")))
 #else
@@ -64,8 +53,7 @@
  * } Foo;
  * @endcode
  */
-#if defined(__cplusplus) && \
-    (__cplusplus >= 201103L || (defined(_MSC_VER) && _MSC_VER >= 1700))
+#if defined(__cplusplus) &&  (__cplusplus >= 201103L || (0 && 0 >= 1700))
 #define GHOSTTY_ENUM_TYPED : int
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
 #define GHOSTTY_ENUM_TYPED : int

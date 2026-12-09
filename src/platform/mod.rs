@@ -52,7 +52,7 @@ impl Drop for HostPowerMonitor {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn monitor_host_power(
     _sender: tokio::sync::mpsc::UnboundedSender<HostPowerEvent>,
 ) -> Option<tokio::task::JoinHandle<()>> {
@@ -96,16 +96,11 @@ pub(crate) struct HostShutdownIntent {
     announced_at_ns: u64,
 }
 
-/// The pending host shutdown intent shared by the server and its monitor.
-// Windows has no live handoff and no announcement to record, so nothing reads it there.
-#[cfg_attr(windows, allow(dead_code))]
 #[derive(Debug, Clone, Default)]
 pub(crate) struct HostShutdownIntentCell(
     std::sync::Arc<std::sync::Mutex<Option<HostShutdownIntent>>>,
 );
 
-// Windows has no live handoff and no announcement to record, so nothing reads it there.
-#[cfg_attr(windows, allow(dead_code))]
 impl HostShutdownIntentCell {
     pub(crate) fn get(&self) -> Option<HostShutdownIntent> {
         *self.lock()
@@ -131,7 +126,6 @@ fn monitor_host_shutdown(
     None
 }
 
-#[cfg(not(windows))]
 pub(crate) fn host_shutdown_in_progress() -> bool {
     false
 }
@@ -158,8 +152,6 @@ pub(crate) enum ServerQuitSignal {
     Interrupt,
     #[cfg(unix)]
     Terminate,
-    #[cfg(not(unix))]
-    ConsoleControl,
 }
 
 impl std::fmt::Display for ServerQuitSignal {
@@ -169,27 +161,8 @@ impl std::fmt::Display for ServerQuitSignal {
             Self::Interrupt => "SIGINT",
             #[cfg(unix)]
             Self::Terminate => "SIGTERM",
-            #[cfg(not(unix))]
-            Self::ConsoleControl => "console control event",
         })
     }
-}
-
-#[cfg(not(unix))]
-pub(crate) fn spawn_server_signal_monitor(
-    on_quit: impl Fn(ServerQuitSignal) + Send + Sync + 'static,
-) {
-    if let Err(err) = ctrlc::set_handler(move || on_quit(ServerQuitSignal::ConsoleControl)) {
-        tracing::warn!(%err, "failed to install server stop handler");
-    }
-}
-
-#[cfg(not(unix))]
-pub(crate) fn ignore_server_hangup() {}
-
-#[cfg(not(unix))]
-pub(crate) fn local_stream_peer_description(_stream: &crate::ipc::LocalStream) -> Option<String> {
-    None
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -233,15 +206,6 @@ pub(crate) fn server_hangup_is_recent() -> bool {
     {
         unix_common::server_hangup_is_recent()
     }
-    #[cfg(not(unix))]
-    {
-        false
-    }
-}
-
-#[cfg(not(any(unix, windows)))]
-pub(crate) fn classify_child_exit(_status: &portable_pty::ExitStatus) -> ChildExitReason {
-    ChildExitReason::Exited
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -275,34 +239,28 @@ pub(crate) fn normalize_cwd_for_launch(path: &std::path::Path) -> std::path::Pat
     normalize_cwd_for_launch_platform(path)
 }
 
-#[cfg(not(windows))]
 fn normalize_cwd_for_launch_platform(path: &std::path::Path) -> std::path::PathBuf {
     path.to_path_buf()
 }
 
-#[cfg(not(windows))]
 fn plugin_runtime_path_platform(path: &std::path::Path) -> std::path::PathBuf {
     path.to_path_buf()
 }
 
-#[cfg(not(windows))]
 fn prepare_paste_text_for_pty_platform(text: String) -> String {
     text
 }
 
-#[cfg(not(windows))]
 pub(crate) fn terminal_title_for_presentation(title: &str) -> &str {
     title
 }
 
-#[cfg(not(windows))]
 fn apply_pane_runtime_marker_platform(_command: &mut portable_pty::CommandBuilder) {}
 
 pub(crate) fn configure_background_command(command: &mut std::process::Command) {
     configure_background_command_platform(command);
 }
 
-#[cfg(not(windows))]
 fn configure_background_command_platform(_command: &mut std::process::Command) {}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -325,8 +283,6 @@ pub(crate) const fn capabilities() -> PlatformCapabilities {
 pub(crate) fn terminal_erase_byte() -> Option<u8> {
     #[cfg(unix)]
     return unix_common::terminal_erase_byte();
-    #[cfg(not(unix))]
-    None
 }
 
 /// Error kind marker for a terminal that momentarily has no usable grid.
@@ -359,10 +315,6 @@ pub(crate) fn is_transient_terminal_grid_error(err: &std::io::Error) -> bool {
 pub(crate) fn terminal_grid_size() -> std::io::Result<(u16, u16)> {
     #[cfg(unix)]
     let (cols, rows) = unix_common::read_terminal_grid_size()?;
-    #[cfg(windows)]
-    let (cols, rows) = windows::read_terminal_grid_size()?;
-    #[cfg(not(any(unix, windows)))]
-    let (cols, rows) = fallback::read_terminal_grid_size()?;
 
     if cols == 0 || rows == 0 {
         return Err(zero_sized_terminal_grid_error());
@@ -370,7 +322,7 @@ pub(crate) fn terminal_grid_size() -> std::io::Result<(u16, u16)> {
     Ok((cols, rows))
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(not(target_os = "macos"))]
 pub fn launch_server_daemon_command(command: &mut std::process::Command) -> std::io::Result<u32> {
     command.spawn().map(|child| child.id())
 }
@@ -453,19 +405,10 @@ pub(crate) fn watch_terminal_resize_signal() {
     }
 }
 
-#[cfg(not(unix))]
-pub(crate) fn watch_terminal_resize_signal() {}
-
 /// Returns whether a terminal size change was signalled since the last call.
 #[cfg(unix)]
 pub(crate) fn take_terminal_resize_signal() -> bool {
     TERMINAL_RESIZE_SIGNALLED.swap(false, std::sync::atomic::Ordering::AcqRel)
-}
-
-/// Windows relies on size polling.
-#[cfg(not(unix))]
-pub(crate) fn take_terminal_resize_signal() -> bool {
-    false
 }
 
 #[cfg(unix)]
@@ -568,12 +511,6 @@ pub(crate) use unix_common::{
 mod client_state;
 pub(crate) use client_state::{create_private_state_file, replace_file, sync_parent_directory};
 
-#[cfg(not(unix))]
-pub(crate) fn begin_cli_output() {}
-
-#[cfg(not(unix))]
-pub(crate) fn end_cli_output() {}
-
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]
@@ -584,17 +521,11 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::*;
 
-#[cfg(target_os = "windows")]
-mod windows;
-#[cfg(target_os = "windows")]
-pub use windows::*;
-
-#[cfg(not(windows))]
 pub(crate) use process_cwd as pane_process_cwd;
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 mod fallback;
-#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub use fallback::*;
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -616,7 +547,6 @@ fn normalized_process_name(name: &str) -> String {
         .next()
         .unwrap_or(name)
         .trim_start_matches('-')
-        .trim_end_matches(".exe")
         .to_ascii_lowercase()
 }
 
@@ -661,35 +591,6 @@ pub(crate) fn quote_powershell_arg(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
-pub(crate) fn quote_windows_command_line_arg(value: &str) -> String {
-    if !value.is_empty()
-        && !value
-            .chars()
-            .any(|ch| matches!(ch, ' ' | '\t' | '\n' | '\x0b' | '"'))
-    {
-        return value.to_string();
-    }
-
-    let mut quoted = String::from("\"");
-    let mut backslashes = 0;
-    for ch in value.chars() {
-        if ch == '\\' {
-            backslashes += 1;
-            continue;
-        }
-        if ch == '"' {
-            quoted.push_str(&"\\".repeat(backslashes * 2 + 1));
-        } else {
-            quoted.push_str(&"\\".repeat(backslashes));
-        }
-        backslashes = 0;
-        quoted.push(ch);
-    }
-    quoted.push_str(&"\\".repeat(backslashes * 2));
-    quoted.push('"');
-    quoted
-}
-
 pub(crate) fn is_pane_shell_process_name(name: &str) -> bool {
     let normalized = normalized_process_name(name);
     matches!(
@@ -707,7 +608,6 @@ pub(crate) fn is_pane_shell_process_name(name: &str) -> bool {
             | "nu"
             | "pwsh"
             | "powershell"
-            | "cmd"
     )
 }
 
@@ -727,16 +627,16 @@ pub(crate) fn parse_agent_env_hint(environ: &[u8]) -> Option<crate::detect::Agen
     None
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "macos"))]
 #[derive(Debug)]
 pub(crate) struct InputSourceRestore;
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn switch_to_ascii_input_source() -> Option<InputSourceRestore> {
     None
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn pump_input_source_runloop() {}
 
 /// Switches the host keyboard input source while prefix mode is active.
@@ -776,7 +676,7 @@ impl PrefixInputSource for RealPrefixInputSource {
     }
 }
 
-#[cfg(all(test, any(unix, windows)))]
+#[cfg(test)]
 #[test]
 fn child_exit_classification_only_checkpoints_interruptions() {
     for code in [0, 1, 130, 255, 0xC0000005] {
@@ -784,9 +684,6 @@ fn child_exit_classification_only_checkpoints_interruptions() {
         assert_eq!(reason, ChildExitReason::Exited, "exit code {code:#x}");
         assert!(!reason.requires_session_checkpoint());
     }
-    #[cfg(windows)]
-    let status = portable_pty::ExitStatus::with_exit_code(0xC000013A);
-    #[cfg(not(windows))]
     let status = portable_pty::ExitStatus::with_signal("Terminated: 15");
     assert_eq!(classify_child_exit(&status), ChildExitReason::Interrupted);
     assert!(classify_child_exit(&status).requires_session_checkpoint());
@@ -910,7 +807,7 @@ mod tests {
 
     #[test]
     fn pane_shell_process_names_reject_exec_replacement_programs() {
-        for shell in ["bash", "-zsh", "/bin/fish", "pwsh", "powershell.exe"] {
+        for shell in ["bash", "-zsh", "/bin/fish", "pwsh", "powershell"] {
             assert!(is_pane_shell_process_name(shell), "{shell}");
         }
         for program in ["vim", "nvim", "cargo", "test-runner", "opencode"] {
@@ -1045,15 +942,4 @@ mod tests {
             LimitedRead::Complete(b"image".to_vec())
         );
     }
-}
-
-#[cfg(not(unix))]
-pub(crate) fn shared_ssh_control_path(
-    _namespace: &std::path::Path,
-    _target: &str,
-) -> std::io::Result<std::path::PathBuf> {
-    Err(std::io::Error::new(
-        std::io::ErrorKind::Unsupported,
-        "interactive SSH recovery requires Unix OpenSSH multiplexing",
-    ))
 }

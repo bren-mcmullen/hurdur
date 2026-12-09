@@ -251,25 +251,6 @@ fn initLib(
         lib.root_module.pic = target.result.os.tag != .freestanding;
     }
 
-    if (target.result.os.tag == .windows) {
-        // Zig's ubsan emits /exclude-symbols linker directives that
-        // are incompatible with the MSVC linker (LNK4229).
-        lib.bundle_ubsan_rt = false;
-
-        if (kind == .static) {
-            if (target.result.abi == .msvc) {
-                // Zig's compiler runtime doesn't provide MSVC's security
-                // cookie symbols when libc is linked. Disable stack-protector
-                // generation so static consumers don't need BufferOverflowU.
-                lib.root_module.stack_protector = false;
-            }
-
-            // The Zig standard library uses NT and kernel32 symbols.
-            lib.root_module.linkSystemLibrary("ntdll", .{});
-            lib.root_module.linkSystemLibrary("kernel32", .{});
-        }
-    }
-
     if (lib.rootModuleTarget().abi.isAndroid()) {
         // Support 16kb page sizes, required for Android 15+.
         lib.link_z_max_page_size = 16384; // 16kb
@@ -553,11 +534,8 @@ fn pkgConfigFiles(
     };
 }
 
-fn staticLibraryName(os_tag: std.Target.Os.Tag) []const u8 {
-    return if (os_tag == .windows)
-        "ghostty-vt-static.lib"
-    else
-        "libghostty-vt.a";
+fn staticLibraryName(_: std.Target.Os.Tag) []const u8 {
+    return "libghostty-vt.a";
 }
 
 /// Returns the Requires.private value for the pkg-config file.

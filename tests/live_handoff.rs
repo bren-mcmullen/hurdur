@@ -319,7 +319,7 @@ fn write_plugin_manifest(root: &Path, plugin_id: &str) {
 name = "Live handoff test"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 "#
         ),
     )

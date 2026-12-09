@@ -13,7 +13,6 @@ Herdr 从以下位置读取配置：
 
 ```text
 Linux and macOS: ~/.config/herdr/config.toml
-Windows:          %APPDATA%\herdr\config.toml
 ```
 
 运行 `herdr --help` 可查看系统解析后的配置路径。
@@ -59,7 +58,7 @@ herdr server reload-config
 default_shell = "nu"
 ```
 
-未设置或值为空时，Herdr 会依次使用 `$SHELL`、Unix 上的 `/bin/sh` 或 Windows 上的 PowerShell。该值是可执行文件名或路径，而不是 shell 命令行。现有窗格会保留当前 shell，直到重新创建。自定义命令按键绑定中的字符串在 Unix 上通过 `/bin/sh -c` 执行窗格命令，通过 `/bin/sh -lc` 执行分离式命令；在 Windows 上则通过 `cmd.exe /d /c` 执行。
+未设置或值为空时，Herdr 会依次使用 `$SHELL`、Unix 上的 `/bin/sh`。该值是可执行文件名或路径，而不是 shell 命令行。现有窗格会保留当前 shell，直到重新创建。自定义命令按键绑定中的字符串在 Unix 上通过 `/bin/sh -c` 执行窗格命令，通过 `/bin/sh -lc` 执行分离式命令。
 
 设置 Herdr 如何启动新建交互式窗格的 shell：
 
@@ -188,7 +187,7 @@ width = "80%"
 height = "80%"
 ```
 
-在 Windows 上,请改用 `command = "powershell.exe -NoLogo"` 之类的 shell 命令。
+
 退出 shell 即可关闭弹窗并恢复平铺终端视图。
 
 `type = "pane"` 会打开一个临时窗格，并在命令退出时关闭它。
@@ -208,8 +207,6 @@ description = "apply layout"
 可以提供可选的 `description`。指定后，该描述会在按键绑定帮助面板（通过 `prefix+?` 打开）中显示，替代默认的 `'custom command'` 标签。
 
 在相应值可用时，自定义命令会收到 `HERDR_SOCKET_PATH`、`HERDR_BIN_PATH`、`HERDR_ACTIVE_WORKSPACE_ID`、`HERDR_ACTIVE_TAB_ID`、`HERDR_ACTIVE_PANE_ID` 和 `HERDR_ACTIVE_PANE_CWD`。当 Herdr 能检测到聚焦窗格的工作目录时，shell 命令会从该目录运行。
-
-在 Windows 上，自定义命令字符串使用 `cmd.exe /d /c`，因此环境变量应采用 `%HERDR_BIN_PATH%` 语法。若要运行 PowerShell 语法，请显式调用它，例如 `powershell.exe -NoProfile -Command "..."`。
 
 ## 主题
 

@@ -207,11 +207,7 @@ fn reclaim(installation: &Path) -> io::Result<()> {
         Err(TryLockError::WouldBlock) => return Ok(()),
         Err(TryLockError::Error(err)) => return Err(err),
     }
-    // Windows cannot remove the open lease file. Registry + mutation
-    // locks exclude new readers/installers while the handle is closed.
     drop(lease);
-    // Keep the marker if removing checkout files fails so a later
-    // cleanup can retry (for example, an open Windows build artifact).
     match std::fs::remove_dir_all(installation.join("checkout")) {
         Ok(()) => {}
         Err(err) if err.kind() == io::ErrorKind::NotFound => {}

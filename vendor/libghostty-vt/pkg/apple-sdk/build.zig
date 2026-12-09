@@ -132,16 +132,12 @@ pub fn pathsForTarget(b: *std.Build, target: std.Target) !Cache.Value {
             zig_lib_path, "libc", "include", "any-darwin-any",
         });
 
+        const libc: std.zig.LibCInstallation = .{ .include_dir = include_dir, .sys_include_dir = include_dir };
+        var stream: std.Io.Writer.Allocating = .init(b.allocator);
+        defer stream.deinit();
+        try libc.render(&stream.writer);
         const wf = b.addWriteFiles();
-        const path = wf.add("libc.txt", b.fmt(
-            \\include_dir={s}
-            \\sys_include_dir={s}
-            \\crt_dir=
-            \\msvc_lib_dir=
-            \\kernel32_lib_dir=
-            \\gcc_dir=
-            \\
-        , .{ include_dir, include_dir }));
+        const path = wf.add("libc.txt", stream.written());
 
         gop.value_ptr.* = .{ .cross = .{ .libc = path } };
     }

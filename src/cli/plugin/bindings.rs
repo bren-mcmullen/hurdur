@@ -428,7 +428,8 @@ mod tests {
                 parse(&["link", "relative/path"]),
                 Err(ParseError::Io(_))
             ));
-            for path in ["/remote/plugin", "C:\\remote\\plugin"] {
+            {
+                let path = "/remote/plugin";
                 let (Method::PluginLink(params), _) = parse(&["link", path]).unwrap() else {
                     panic!("link request");
                 };

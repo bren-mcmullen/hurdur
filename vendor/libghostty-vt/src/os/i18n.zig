@@ -29,9 +29,6 @@ pub fn init(resources_dir: []const u8) InitError!void {
     if (comptime !build_config.i18n) return;
 
     switch (builtin.os.tag) {
-        // i18n is unsupported on Windows
-        .windows => return,
-
         else => {
             // Our resources dir is always nested below the share dir that
             // is standard for translations.
@@ -176,9 +173,6 @@ extern fn bindtextdomain(domainname: [*:0]const u8, dirname: [*:0]const u8) ?[*:
 extern fn textdomain(domainname: [*:0]const u8) ?[*:0]const u8;
 extern fn dgettext(domainname: [*:0]const u8, msgid: [*:0]const u8) [*:0]const u8;
 
-// This is only available if we're building libintl from source
-// since its otherwise not exported. We only need it on macOS
-// currently but probably will on Windows as well.
 extern fn _libintl_locale_name_canonicalize(name: [*:0]u8) void;
 
 test "canonicalizeLocale darwin" {

@@ -48,9 +48,6 @@ pub fn build(b: *std.Build) !void {
         .root_module = module,
     });
 
-    // Windows always has a libc available.
-    const windows = target.result.os.tag == .windows;
-
     translate: {
         const translate_c = b.lazyImport(@This(), "translate_c") orelse break :translate;
         const translate_c_dep = b.lazyDependency("translate_c", .{}) orelse break :translate;
@@ -58,8 +55,7 @@ pub fn build(b: *std.Build) !void {
             .c_source_file = b.addWriteFiles().add("wuffs_c.h", &wuffs_c_source),
             .target = target,
             .optimize = optimize,
-            .link_libc = windows,
-            .libc_file = if (b.libc_file) |path| .{ .cwd_relative = path } else null,
+            .link_libc = false,
         });
 
         // Wuffs only needs stdlib.h and string.h from libc, and only for
@@ -67,21 +63,12 @@ pub fn build(b: *std.Build) !void {
         // headers so that wuffs can be translated and compiled without
         // libc, notably for freestanding targets (wasm32) but this also
         // avoids requiring an Apple SDK for translate-c on macOS.
-        if (!windows) wuffs_c.addIncludePath(b.path("include"));
+        wuffs_c.addIncludePath(b.path("include"));
 
         var flags: std.ArrayList([]const u8) = .empty;
         defer flags.deinit(b.allocator);
         try flags.append(b.allocator, "-DWUFFS_IMPLEMENTATION");
 
-        // Disable ubsan on Windows to avoid undefined __ubsan_handle_*
-        // references: Zig's ubsan runtime can't be bundled on Windows
-        // (its /exclude-symbols directives break the MSVC linker), so
-        // these handlers would go unresolved. This affects both the
-        // MSVC and GNU ABIs.
-        if (windows) {
-            try flags.append(b.allocator, "-fno-sanitize=undefined");
-            try flags.append(b.allocator, "-fno-sanitize-trap=undefined");
-        }
         inline for (defines) |key| {
             try flags.append(b.allocator, "-D" ++ key);
         }

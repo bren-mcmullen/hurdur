@@ -3419,12 +3419,6 @@ pub const Surface = extern struct {
         };
     }
 
-    fn windowSuspended(self: *Self) bool {
-        const native = self.as(gtk.Widget).getNative() orelse return false;
-        const window = gobject.ext.cast(gtk.Window, native) orelse return false;
-        return window.isSuspended() != 0;
-    }
-
     fn glareaRender(
         _: *gtk.GLArea,
         _: *gdk.GLContext,

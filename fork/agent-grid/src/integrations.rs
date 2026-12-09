@@ -178,9 +178,7 @@ pub fn open_url(url: &str) -> Result<()> {
     }
     #[cfg(target_os = "macos")]
     let command = ("open", vec![url]);
-    #[cfg(windows)]
-    let command = ("rundll32.exe", vec!["url.dll,FileProtocolHandler", url]);
-    #[cfg(all(not(target_os = "macos"), not(windows)))]
+    #[cfg(not(target_os = "macos"))]
     let command = ("xdg-open", vec![url]);
 
     let mut child = std::process::Command::new(command.0)

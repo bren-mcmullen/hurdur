@@ -406,7 +406,6 @@ fn send_stop_request_inner(
 
 fn stop_timeout_error_allows_wait(err: &std::io::Error) -> bool {
     err.kind() == std::io::ErrorKind::InvalidInput
-        || (cfg!(windows) && err.kind() == std::io::ErrorKind::Unsupported)
 }
 
 fn stop_request_error_allows_wait(err: &std::io::Error) -> bool {
@@ -511,73 +510,6 @@ mod tests {
         crate::config::test_config_env_lock()
     }
 
-    #[cfg(windows)]
-    #[test]
-    fn session_discovery_distinguishes_denied_running_and_stopped_servers() {
-        use interprocess::local_socket::{prelude::*, GenericNamespaced, ListenerOptions};
-        use interprocess::os::windows::local_socket::ListenerOptionsExt as _;
-        use interprocess::os::windows::security_descriptor::SecurityDescriptor;
-        use widestring::U16CString;
-
-        let _guard = env_lock().lock().unwrap();
-        let config_home =
-            std::env::temp_dir().join(format!("herdr-session-denied-{}", std::process::id()));
-        let previous_config_home = std::env::var_os("XDG_CONFIG_HOME");
-        std::env::set_var("XDG_CONFIG_HOME", &config_home);
-        let denied_path = api_socket_path_for(Some("denied"));
-        let running_path = api_socket_path_for(Some("running"));
-        std::fs::create_dir_all(denied_path.parent().unwrap()).unwrap();
-        std::fs::create_dir_all(running_path.parent().unwrap()).unwrap();
-
-        // A SYSTEM-only pipe reproduces access denial without requiring elevation in CI.
-        let sddl = U16CString::from_str("D:P(A;;GA;;;SY)").unwrap();
-        let denied_listener = ListenerOptions::new()
-            .name(
-                denied_path
-                    .to_string_lossy()
-                    .to_ns_name::<GenericNamespaced>()
-                    .unwrap(),
-            )
-            .security_descriptor(SecurityDescriptor::deserialize(&sddl).unwrap())
-            .create_sync()
-            .unwrap();
-        let running_listener = crate::ipc::bind_local_listener(&running_path).unwrap();
-        let error = crate::ipc::connect_local_stream(&denied_path).unwrap_err();
-        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
-
-        let sessions = list_sessions().unwrap();
-        let denied = sessions
-            .iter()
-            .find(|session| session.name == "denied")
-            .unwrap();
-        assert!(!denied.running);
-        assert_eq!(denied.connection_error, Some(error.to_string()));
-        let running = sessions
-            .iter()
-            .find(|session| session.name == "running")
-            .unwrap();
-        assert!(running.running);
-        assert!(running.connection_error.is_none());
-        let stopped = sessions.iter().find(|session| session.default).unwrap();
-        assert!(!stopped.running);
-        assert!(stopped.connection_error.is_none());
-        for session in [running, stopped] {
-            assert!(serde_json::to_value(session)
-                .unwrap()
-                .get("connection_error")
-                .is_none());
-        }
-        assert!(serde_json::to_value(denied).unwrap()["connection_error"].is_string());
-
-        drop(denied_listener);
-        drop(running_listener);
-        match previous_config_home {
-            Some(value) => std::env::set_var("XDG_CONFIG_HOME", value),
-            None => std::env::remove_var("XDG_CONFIG_HOME"),
-        }
-        std::fs::remove_dir_all(config_home).unwrap();
-    }
-
     #[cfg(unix)]
     fn unique_test_path(name: &str) -> std::path::PathBuf {
         let nanos = std::time::SystemTime::now()
@@ -621,13 +553,6 @@ mod tests {
         let err = std::io::Error::from(std::io::ErrorKind::InvalidInput);
 
         assert!(stop_timeout_error_allows_wait(&err));
-    }
-
-    #[test]
-    fn stop_timeout_unsupported_waits_for_socket_state_only_on_windows() {
-        let err = std::io::Error::from(std::io::ErrorKind::Unsupported);
-
-        assert_eq!(stop_timeout_error_allows_wait(&err), cfg!(windows));
     }
 
     #[test]

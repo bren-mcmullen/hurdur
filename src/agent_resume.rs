@@ -268,12 +268,7 @@ pub fn plan(source: &str, agent: &str, session_ref: &AgentSessionRef) -> Option<
         }
         ("herdr:cursor", "cursor", AgentSessionRefKind::Id) => {
             vec![
-                if cfg!(windows) {
-                    "cursor-agent.cmd"
-                } else {
-                    "cursor-agent"
-                }
-                .into(),
+                "cursor-agent".into(),
                 "--resume".into(),
                 session_ref.value.clone(),
             ]
@@ -386,13 +381,12 @@ mod tests {
             "gpt 6"
         ]))
         .is_ok());
-        assert!(validate_resume_argv(&argv(&["cursor-agent.cmd", "--resume", "id"])).is_ok());
+        assert!(validate_resume_argv(&argv(&["cursor-agent", "--resume", "id"])).is_ok());
 
         for invalid in [
             argv(&[]),
             argv(&[""]),
             argv(&["/usr/bin/prime-agent", "--resume", "id"]),
-            argv(&["C:\\Program Files\\Prime\\prime.exe"]),
             argv(&["prime agent"]),
             argv(&["-prime"]),
             argv(&["prime-agent", "bad\nline"]),
@@ -602,15 +596,7 @@ mod tests {
             )
             .unwrap()
             .argv,
-            vec![
-                if cfg!(windows) {
-                    "cursor-agent.cmd"
-                } else {
-                    "cursor-agent"
-                },
-                "--resume",
-                "cursor-session",
-            ]
+            vec!["cursor-agent", "--resume", "cursor-session",]
         );
         assert_eq!(
             plan(

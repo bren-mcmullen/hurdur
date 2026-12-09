@@ -179,19 +179,6 @@ impl ClientShellState {
         outcome
     }
 
-    #[cfg(windows)]
-    pub(crate) fn handle_client_events(
-        &mut self,
-        events: &[crate::protocol::ClientInputEvent],
-    ) -> ClientShellInput {
-        self.handle_raw_events(
-            events
-                .iter()
-                .map(crate::protocol::ClientInputEvent::to_raw_input_event)
-                .collect(),
-        )
-    }
-
     fn prepare_committed_text(&mut self, text: &str, outcome: &mut ClientShellInput) -> bool {
         if !(self.mode == ClientShellMode::Navigate && self.workspace_preview_action_blocked())
             && self.insert_copy_search_text(text)

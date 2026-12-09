@@ -115,23 +115,12 @@ fn notices(target: &str) -> Result<Vec<u8>> {
     Ok(text.into_bytes())
 }
 
-pub const TARGETS: [&str; 6] = [
+pub const TARGETS: [&str; 4] = [
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
     "aarch64-unknown-linux-gnu",
     "x86_64-unknown-linux-gnu",
-    "aarch64-pc-windows-msvc",
-    "x86_64-pc-windows-msvc",
 ];
-
-/// Installer for a release target: PowerShell on Windows, POSIX shell elsewhere.
-pub fn installer(target: &str) -> &'static str {
-    if target.contains("-windows-") {
-        "install.ps1"
-    } else {
-        "install.sh"
-    }
-}
 
 pub fn run(args: &[String]) -> Result<()> {
     let mut target = None;
@@ -157,16 +146,12 @@ pub fn run(args: &[String]) -> Result<()> {
         if !TARGETS.contains(&target.as_str()) {
             return Err("Unsupported release target".into());
         }
-        let exe = if target.contains("-windows-") {
-            "herdr-agent-grid.exe"
-        } else {
-            "herdr-agent-grid"
-        };
+        let exe = "herdr-agent-grid";
         let binary = binary.unwrap_or(root().join("target/release").join(exe));
         files.insert(format!("bin/{exe}"), (fs::read(binary)?, 0o755));
         for name in [
             "herdr-plugin.toml",
-            installer(target),
+            "install.sh",
             "README.md",
             "LICENSE",
             "CHANGELOG.md",
@@ -283,18 +268,6 @@ mod tests {
             assert_eq!(data, files[&name].0);
             assert_eq!(entry.header().mode().unwrap(), files[&name].1);
             assert_eq!(entry.header().mtime().unwrap(), 0);
-        }
-    }
-    #[test]
-    fn every_release_target_ships_its_platform_installer() {
-        for target in TARGETS {
-            let expected = if target.ends_with("-windows-msvc") {
-                "install.ps1"
-            } else {
-                "install.sh"
-            };
-            assert_eq!(installer(target), expected);
-            assert!(root().join(expected).is_file());
         }
     }
 }

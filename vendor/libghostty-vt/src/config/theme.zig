@@ -50,9 +50,6 @@ pub const Location = enum {
                         error.OutOfMemory => return error.OutOfMemory,
                         error.BufferTooSmall => return error.OutOfMemory,
 
-                        // Any other error we treat as the XDG directory not
-                        // existing. Windows in particularly can return a LOT
-                        // of errors here.
                         else => return null,
                     }
                 };

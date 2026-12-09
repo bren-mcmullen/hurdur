@@ -40,7 +40,6 @@ fn exact_parent_discovery_children_completion_resume_and_rotation() {
             .unwrap();
             let outside = dir.path().join("outside.jsonl");
             write(&outside, &[message("outside")], false);
-            // Windows symlinks need extra privileges; Unix covers the escape check.
             #[cfg(unix)]
             std::os::unix::fs::symlink(outside, child.parent().unwrap().join("agent-escape.jsonl"))
                 .unwrap();

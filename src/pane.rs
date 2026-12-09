@@ -14,7 +14,6 @@ use ratatui::{layout::Rect, Frame};
 #[cfg(test)]
 use tokio::sync::watch;
 use tokio::sync::{mpsc, Notify};
-#[cfg(not(windows))]
 use tracing::debug;
 use tracing::{error, info, warn};
 
@@ -106,10 +105,6 @@ fn apply_pane_terminal_env(cmd: &mut CommandBuilder) {
     cmd.env("COLORTERM", PANE_COLORTERM);
     cmd.env("TERM_PROGRAM", "herdr");
     cmd.env("TERM_PROGRAM_VERSION", crate::build_info::version());
-    // fish only skips its own resize repaint for terminals it recognizes as
-    // reflowing. Herdr reflows too, and the competing repaint glues prompt copies.
-    // Match the exact casing: Windows env keys are case-insensitive here, but
-    // MSYS/Cygwin fish only reads the lowercase name.
     if !cmd
         .iter_full_env_as_str()
         .any(|(key, _)| key == FISH_HANDLE_REFLOW_ENV_VAR)
@@ -229,7 +224,6 @@ struct PendingAgentRelease {
 struct SpawnInitialState<'a> {
     detected_agent: Option<Agent>,
     history_ansi: Option<&'a str>,
-    windows_powershell_prompt_cwd_reporting: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -696,23 +690,6 @@ fn should_skip_process_probe_for_lifecycle_authority(
         && input.suppressed_agent.is_none()
         && input.has_process_probe
         && !foreground_group_changed(input.foreground_pgid, input.last_foreground_pgid)
-}
-
-#[cfg(any(windows, test))]
-fn should_observe_foreground_process_group(
-    lifecycle_authority: bool,
-    content_changed: bool,
-    elapsed: std::time::Duration,
-    input: ProcessProbeInput,
-) -> bool {
-    !input.has_process_probe
-        || input.current_agent.is_none()
-        || input.suppressed_agent.is_some()
-        || input.pending_foreground_shell_clear
-        || input.pending_restore_probe
-        || content_changed
-        || (lifecycle_authority && elapsed >= PROCESS_RECHECK_IDENTIFIED)
-        || (!lifecycle_authority && input.elapsed_since_process_check >= PROCESS_RECHECK_IDENTIFIED)
 }
 
 fn should_probe_foreground_job(input: ProcessProbeInput) -> bool {
@@ -1663,8 +1640,6 @@ impl PaneRuntimeIo {
     ) -> std::io::Result<std::sync::mpsc::Receiver<std::io::Result<()>>> {
         match self {
             PaneRuntimeIo::Actor(actor) => {
-                #[cfg(windows)]
-                return actor.queue_user_input_submission(text, enter, delay, deadline);
                 #[cfg(unix)]
                 {
                     let _ = deadline;
@@ -1833,152 +1808,12 @@ fn pane_shell_from(configured_shell: &str, env_shell: Option<String>) -> String 
         return configured_shell.to_string();
     }
 
-    #[cfg(windows)]
-    {
-        let _ = env_shell;
-        default_pane_shell()
-    }
-
-    #[cfg(not(windows))]
     env_shell
         .map(|shell| shell.trim().to_string())
         .filter(|shell| !shell.is_empty())
         .unwrap_or_else(default_pane_shell)
 }
 
-#[cfg(windows)]
-fn default_pane_shell() -> String {
-    default_windows_pane_shell(std::env::var_os("PATH"))
-}
-
-/// Windows has no `$SHELL`, so an unset `[terminal] default_shell` has to name
-/// a concrete executable. `powershell.exe` (5.1) is the only one guaranteed to
-/// exist, but `pwsh` (7+) is what every other Windows terminal prefers when it
-/// is installed. Return the first launchable `pwsh.exe` on `PATH` as a full
-/// path so the pane launches exactly the binary that was validated; keep the
-/// inbox shell when none is found. An explicit `default_shell` still wins.
-#[cfg(any(windows, test))]
-fn default_windows_pane_shell(path: Option<std::ffi::OsString>) -> String {
-    path.as_deref()
-        .into_iter()
-        .flat_map(std::env::split_paths)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join("pwsh.exe"))
-        .find(|candidate| is_windows_executable_file(candidate))
-        .and_then(|path| path.into_os_string().into_string().ok())
-        .unwrap_or_else(|| "powershell.exe".into())
-}
-
-/// Validate that `path` looks like a Windows executable image the current
-/// machine can launch: a DOS `MZ` header whose `e_lfanew` points at a `PE\0\0`
-/// signature with a non-empty, executable-image COFF header for a compatible
-/// machine and a PE32/PE32+ optional header that fits in the file.
-///
-/// `portable-pty` resolves the configured shell with `Path::exists` and hands
-/// it straight to `CreateProcessW`, which does not fall back to later `PATH`
-/// entries, so a malformed, DLL, or foreign-architecture `pwsh.exe` must be
-/// skipped here instead of selected. Actually launching the candidate is the
-/// only way to prove it loads, and this deliberately does not do that.
-#[cfg(any(windows, test))]
-fn is_windows_executable_file(path: &std::path::Path) -> bool {
-    is_windows_executable_file_for_host(path, windows_host_native_machine())
-}
-
-/// Native processor architecture of the host. Non-Windows builds only reach
-/// this from the cross-platform unit tests, which model an x64 host.
-#[cfg(any(windows, test))]
-fn windows_host_native_machine() -> u16 {
-    #[cfg(windows)]
-    {
-        crate::platform::native_machine_type()
-    }
-    #[cfg(not(windows))]
-    {
-        0x8664
-    }
-}
-
-#[cfg(any(windows, test))]
-fn is_windows_executable_file_for_host(path: &std::path::Path, native_machine: u16) -> bool {
-    use std::io::{Read, Seek, SeekFrom};
-
-    const PE_OFFSET_FIELD: usize = 0x3c;
-    const DOS_HEADER_LEN: u64 = 0x40;
-    const PE_SIGNATURE: &[u8; 4] = b"PE\0\0";
-    const COFF_HEADER_LEN: usize = 20;
-    const SECTION_HEADER_LEN: u64 = 40;
-    const OPTIONAL_HEADER_MAGIC_LEN: u64 = 2;
-    const IMAGE_FILE_EXECUTABLE_IMAGE: u16 = 0x0002;
-    const IMAGE_FILE_DLL: u16 = 0x2000;
-
-    let Ok(mut file) = std::fs::File::open(path) else {
-        return false;
-    };
-    let Ok(len) = file.metadata().map(|metadata| metadata.len()) else {
-        return false;
-    };
-
-    let mut dos_header = [0u8; DOS_HEADER_LEN as usize];
-    if file.read_exact(&mut dos_header).is_err() || &dos_header[..2] != b"MZ" {
-        return false;
-    }
-    let pe_offset = u32::from_le_bytes([
-        dos_header[PE_OFFSET_FIELD],
-        dos_header[PE_OFFSET_FIELD + 1],
-        dos_header[PE_OFFSET_FIELD + 2],
-        dos_header[PE_OFFSET_FIELD + 3],
-    ]) as u64;
-    let pe_header_len = PE_SIGNATURE.len() as u64 + COFF_HEADER_LEN as u64;
-    if pe_offset < DOS_HEADER_LEN || pe_offset.saturating_add(pe_header_len) > len {
-        return false;
-    }
-    if file.seek(SeekFrom::Start(pe_offset)).is_err() {
-        return false;
-    }
-
-    let mut header = [0u8; 4 + COFF_HEADER_LEN];
-    if file.read_exact(&mut header).is_err() || &header[..4] != PE_SIGNATURE {
-        return false;
-    }
-    let machine = u16::from_le_bytes([header[4], header[5]]);
-    let number_of_sections = u16::from_le_bytes([header[4 + 2], header[4 + 3]]);
-    let optional_header_len = u16::from_le_bytes([header[4 + 16], header[4 + 17]]) as u64;
-    let characteristics = u16::from_le_bytes([header[4 + 18], header[4 + 19]]);
-
-    if !windows_executable_machine_is_compatible(machine, native_machine)
-        || number_of_sections == 0
-        || characteristics & IMAGE_FILE_EXECUTABLE_IMAGE == 0
-        || characteristics & IMAGE_FILE_DLL != 0
-        || optional_header_len < OPTIONAL_HEADER_MAGIC_LEN
-        || pe_offset.saturating_add(
-            pe_header_len + optional_header_len + number_of_sections as u64 * SECTION_HEADER_LEN,
-        ) > len
-    {
-        return false;
-    }
-
-    let mut magic = [0u8; 2];
-    file.read_exact(&mut magic).is_ok() && matches!(u16::from_le_bytes(magic), 0x010b | 0x020b)
-}
-
-/// Whether a Windows host can launch a given `IMAGE_FILE_MACHINE_*` image.
-/// A native host runs its own architecture; ARM64 Windows also runs x64 and
-/// x86 through emulation, and x64 Windows runs x86 through WOW64. An unknown
-/// host (detection failed) is treated as the x64 build Herdr ships.
-#[cfg(any(windows, test))]
-fn windows_executable_machine_is_compatible(machine: u16, native_machine: u16) -> bool {
-    const MACHINE_I386: u16 = 0x014c;
-    const MACHINE_AMD64: u16 = 0x8664;
-    const MACHINE_ARM64: u16 = 0xaa64;
-
-    match native_machine {
-        MACHINE_ARM64 => matches!(machine, MACHINE_I386 | MACHINE_AMD64 | MACHINE_ARM64),
-        MACHINE_I386 => machine == MACHINE_I386,
-        _ => matches!(machine, MACHINE_I386 | MACHINE_AMD64),
-    }
-}
-
-#[cfg(not(windows))]
 fn default_pane_shell() -> String {
     "/bin/sh".into()
 }
@@ -2003,16 +1838,13 @@ impl<'a> PaneShellConfig<'a> {
 /// every host platform.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum ShellLaunchTarget {
-    Windows,
     Macos,
     OtherUnix,
 }
 
 impl ShellLaunchTarget {
     fn current() -> Self {
-        if cfg!(windows) {
-            Self::Windows
-        } else if cfg!(target_os = "macos") {
+        if cfg!(target_os = "macos") {
             Self::Macos
         } else {
             Self::OtherUnix
@@ -2042,10 +1874,6 @@ fn is_executable_file(path: &Path) -> bool {
     {
         use std::os::unix::fs::PermissionsExt;
         metadata.permissions().mode() & 0o111 != 0
-    }
-    #[cfg(not(unix))]
-    {
-        true
     }
 }
 
@@ -2077,115 +1905,21 @@ fn resolve_shell_for_login_mode(shell: &str) -> io::Result<String> {
         })
 }
 
-/// Sourced via `-NoExit -Command` when launching PowerShell on Windows. It
-/// wraps whatever `prompt` function the user's profile left behind so each
-/// prompt render appends the cwd as OSC 9;9 — the sequence Windows Terminal
-/// and ConEmu standardized for shell integration. PowerShell never updates
-/// its Win32 process cwd on `Set-Location`, so the prompt hook updates it when
-/// possible before reporting the cwd.
-///
-/// The snippet must not contain double quotes: powershell.exe parses its
-/// command line with its own rules that disagree with the ArgvQuote escaping
-/// portable-pty applies, and embedded `\"` sequences get corrupted in
-/// transit. Single-quoted strings and `[char]` codes keep the round-trip
-/// byte-exact, and the OSC 9;9 payload is emitted unquoted (the original
-/// ConEmu form, which the cwd tracker accepts).
-///
-/// The original prompt must be invoked before any other statement in the
-/// wrapper: anything that runs first resets `$?`, so a status-aware user
-/// prompt would show success after a failed command (verified on 5.1).
-pub(crate) const WINDOWS_POWERSHELL_SHELL_INTEGRATION_COMMAND: &str = r"if ($null -eq $global:__HerdrOriginalPrompt) { $global:__HerdrOriginalPrompt = $function:prompt; function global:prompt { $out = @(& $global:__HerdrOriginalPrompt) -join ' '; $loc = $ExecutionContext.SessionState.Path.CurrentLocation; if ($loc.Provider.Name -eq 'FileSystem') { try { [Environment]::CurrentDirectory = $loc.ProviderPath } catch {}; $esc = [string][char]27; $out += $esc + ']9;9;' + $loc.ProviderPath + $esc + '\' }; $out } }";
-
-/// Login flags appended when launching POSIX-style shells on Windows.
-///
-/// `portable-pty`'s default-program path resolves to `%ComSpec%` (cmd.exe) on
-/// Windows and ignores the `SHELL` env override, and the Unix argv0-prefix
-/// login convention does not exist there. A login shell therefore has to be
-/// launched directly with the shell's own login flag. Only POSIX-style shells
-/// that define one (the sh family, fish, and csh/tcsh) get it; Windows-native
-/// shells such as cmd.exe and PowerShell have no login concept and launch
-/// plain.
-fn windows_login_shell_args(shell: &str) -> &'static [&'static str] {
-    let name = shell
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(shell)
-        .to_ascii_lowercase();
-    let name = name.strip_suffix(".exe").unwrap_or(&name);
-    match name {
-        "sh" | "bash" | "zsh" | "ksh" | "dash" | "ash" | "mksh" | "fish" | "csh" | "tcsh" => {
-            &["-l"]
-        }
-        _ => &[],
-    }
-}
-
 fn pane_shell_command_builder_for_target(
     shell_config: PaneShellConfig<'_>,
     target: ShellLaunchTarget,
 ) -> io::Result<CommandBuilder> {
     let shell = pane_shell(shell_config.default_shell);
-    // Unix login shells go through portable-pty's default-program builder so
-    // they receive the login argv0 convention. Windows has no such convention
-    // and the default-program builder would launch cmd.exe, so Windows login
-    // shells are built directly below like every other direct-shell target.
-    if shell_mode_uses_login_shell(shell_config.mode, target)
-        && target != ShellLaunchTarget::Windows
-    {
+    if shell_mode_uses_login_shell(shell_config.mode, target) {
         let mut cmd = CommandBuilder::new_default_prog();
         cmd.env("SHELL", resolve_shell_for_login_mode(&shell)?);
         return Ok(cmd);
     }
-
-    let mut cmd = CommandBuilder::new(&shell);
-    if shell_mode_uses_login_shell(shell_config.mode, target) {
-        cmd.args(windows_login_shell_args(&shell));
-    }
-    if uses_windows_powershell_pane_shell_for_target(shell_config, target) {
-        cmd.args([
-            "-NoExit",
-            "-Command",
-            WINDOWS_POWERSHELL_SHELL_INTEGRATION_COMMAND,
-        ]);
-    }
-    Ok(cmd)
+    Ok(CommandBuilder::new(shell))
 }
 
 fn pane_shell_command_builder(shell_config: PaneShellConfig<'_>) -> io::Result<CommandBuilder> {
     pane_shell_command_builder_for_target(shell_config, ShellLaunchTarget::current())
-}
-
-/// True when panes launch an interactive PowerShell directly on Windows.
-/// Gates the prompt-based cwd reporting pipeline and the agent-exit shell
-/// respawn recovery.
-pub(crate) fn uses_windows_powershell_pane_shell(shell_config: PaneShellConfig<'_>) -> bool {
-    uses_windows_powershell_pane_shell_for_target(shell_config, ShellLaunchTarget::current())
-}
-
-fn uses_windows_powershell_pane_shell_for_target(
-    shell_config: PaneShellConfig<'_>,
-    target: ShellLaunchTarget,
-) -> bool {
-    // Login mode no longer routes Windows through the default-program builder,
-    // so login PowerShell panes are launched directly and can carry the same
-    // prompt-based cwd reporting as non-login panes.
-    target == ShellLaunchTarget::Windows
-        && is_powershell_shell(&pane_shell(shell_config.default_shell))
-}
-
-fn is_powershell_shell(shell: &str) -> bool {
-    // Split on both separators by hand: `Path::file_name` only treats `\` as
-    // a separator on Windows hosts, and this predicate must evaluate Windows
-    // shell paths correctly from tests on any host.
-    let name = shell
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(shell)
-        .to_ascii_lowercase();
-    matches!(
-        name.as_str(),
-        "powershell" | "powershell.exe" | "pwsh" | "pwsh.exe"
-    )
 }
 
 fn usable_reported_cwd(cwd: std::path::PathBuf) -> Option<std::path::PathBuf> {
@@ -2386,8 +2120,6 @@ impl PaneRuntime {
         render_notify: Arc<Notify>,
         render_dirty: Arc<RenderSignal>,
     ) -> std::io::Result<Self> {
-        let windows_powershell_prompt_cwd_reporting =
-            uses_windows_powershell_pane_shell(shell_config);
         let mut cmd = pane_shell_command_builder(shell_config)?;
         cmd.cwd(crate::platform::normalize_cwd_for_launch(&cwd));
         apply_pane_terminal_env(&mut cmd);
@@ -2407,7 +2139,6 @@ impl PaneRuntime {
             SpawnInitialState {
                 detected_agent: None,
                 history_ansi: initial_history_ansi,
-                windows_powershell_prompt_cwd_reporting,
             },
             AgentDetection::Enabled,
         )
@@ -2712,9 +2443,6 @@ impl PaneRuntime {
         let pane_terminal = GhosttyPaneTerminal::new(terminal, response_tx.clone())?;
         pane_terminal.apply_host_terminal_theme(host_terminal_theme);
         let _ = pane_terminal.apply_host_terminal_appearance(host_terminal_appearance);
-        pane_terminal.set_windows_powershell_prompt_cwd_reporting(
-            initial_state.windows_powershell_prompt_cwd_reporting,
-        );
         if let Some(ansi) = initial_state.history_ansi {
             pane_terminal.seed_history_ansi(ansi);
         }
@@ -2834,8 +2562,6 @@ impl PaneRuntime {
                 pane_id: pane_id.raw(),
                 #[cfg(unix)]
                 master_fd: spawned.master_fd,
-                #[cfg(windows)]
-                master: spawned.master,
                 initially_quiesced: false,
                 on_read,
                 on_reader_exit: None,
@@ -2873,8 +2599,6 @@ impl PaneRuntime {
                 let mut state = AgentState::Idle;
                 let mut last_visible_idle = initial_state.detected_agent.is_some();
                 let mut last_process_check = Instant::now();
-                #[cfg(windows)]
-                let mut last_observation = (Instant::now(), Some(0));
                 let mut last_foreground_pgid = None;
                 let mut has_process_probe = false;
                 let mut acquisition_started_at = None;
@@ -2972,32 +2696,12 @@ impl PaneRuntime {
                         pending_restore_probe,
                         elapsed_since_process_check: now.duration_since(last_process_check),
                     };
-                    #[cfg(windows)]
-                    let content_seq = detection_content_seq.load(Ordering::Relaxed);
-                    #[cfg(windows)]
-                    let last_content_seq = last_observation.1;
-                    #[cfg(windows)]
-                    let foreground_observation_due = should_observe_foreground_process_group(
-                        lifecycle_authority_active,
-                        last_content_seq != Some(content_seq)
-                            && (last_content_seq.is_some()
-                                || now.duration_since(last_observation.0) >= TICK_IDENTIFIED),
-                        now.duration_since(last_observation.0),
-                        process_probe_input,
-                    );
-                    #[cfg(not(windows))]
                     let foreground_observation_due = true;
                     let foreground_pgid = match (pid, foreground_observation_due) {
                         (0, _) => None,
                         (_, true) => detect::foreground_process_group_id(pid),
                         _ => last_foreground_pgid,
                     };
-                    #[cfg(windows)]
-                    if pid > 0 && foreground_observation_due {
-                        let retry =
-                            last_content_seq.is_some() && last_content_seq != Some(content_seq);
-                        last_observation = (now, (!retry).then_some(content_seq));
-                    }
                     let process_group_changed =
                         foreground_group_changed(foreground_pgid, last_foreground_pgid);
                     let should_check_process = pid > 0 && {
@@ -3680,11 +3384,6 @@ impl PaneRuntime {
         match &self.io {
             #[cfg(unix)]
             PaneRuntimeIo::Actor(actor) => actor.validate_input_submission(bytes),
-            #[cfg(windows)]
-            PaneRuntimeIo::Actor(_) => {
-                let _ = bytes;
-                Ok(())
-            }
             #[cfg(test)]
             PaneRuntimeIo::TestChannel { .. } => Ok(()),
         }
@@ -3854,11 +3553,6 @@ impl PaneRuntime {
                 .and_then(usable_process_cwd);
             leader_cwd.or_else(|| self.cwd())
         }
-
-        #[cfg(not(unix))]
-        {
-            self.cwd()
-        }
     }
 
     /// Get the current working directory of the process group controlling the pane PTY.
@@ -3879,11 +3573,6 @@ impl PaneRuntime {
             // cwd cannot be read at all.
             leader_cwd
                 .or_else(|| foreground_member_cwd_different_from_shell(pid, shell_cwd.as_ref()))
-        }
-
-        #[cfg(not(unix))]
-        {
-            None
         }
     }
 }
@@ -4616,21 +4305,11 @@ mod tests {
         );
     }
 
-    #[cfg(not(windows))]
     #[test]
     fn pane_shell_falls_back_to_shell_env() {
         assert_eq!(
             pane_shell_from("", Some("/bin/bash".to_string())),
             "/bin/bash"
-        );
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn pane_shell_ignores_shell_env_on_windows() {
-        assert_eq!(
-            pane_shell_from("", Some("c:\\windows\\system32\\cmd.exe".to_string())),
-            default_pane_shell()
         );
     }
 
@@ -4643,201 +4322,6 @@ mod tests {
         assert_eq!(pane_shell_from("", None), default_pane_shell());
     }
 
-    const TEST_EXECUTABLE_IMAGE: u16 = 0x0002;
-    const TEST_DLL: u16 = 0x2000;
-    const TEST_MACHINE_AMD64: u16 = 0x8664;
-
-    /// Structurally valid PE32+ image, with fields chosen so tests can make it
-    /// malformed one way at a time.
-    fn windows_test_pe(machine: u16, characteristics: u16, number_of_sections: u16) -> Vec<u8> {
-        const PE_OFFSET: u32 = 0x80;
-        const COFF_HEADER_LEN: usize = 20;
-        const OPTIONAL_HEADER_LEN: u16 = 0x70;
-        const SECTION_HEADER_LEN: usize = 40;
-
-        let pe = PE_OFFSET as usize;
-        let mut bytes = vec![
-            0u8;
-            pe + 4
-                + COFF_HEADER_LEN
-                + OPTIONAL_HEADER_LEN as usize
-                + number_of_sections as usize * SECTION_HEADER_LEN
-        ];
-        bytes[..2].copy_from_slice(b"MZ");
-        bytes[0x3c..0x40].copy_from_slice(&PE_OFFSET.to_le_bytes());
-        bytes[pe..pe + 4].copy_from_slice(b"PE\0\0");
-        bytes[pe + 4..pe + 6].copy_from_slice(&machine.to_le_bytes());
-        bytes[pe + 4 + 2..pe + 4 + 4].copy_from_slice(&number_of_sections.to_le_bytes());
-        bytes[pe + 4 + 16..pe + 4 + 18].copy_from_slice(&OPTIONAL_HEADER_LEN.to_le_bytes());
-        bytes[pe + 4 + 18..pe + 4 + 20].copy_from_slice(&characteristics.to_le_bytes());
-        bytes[pe + 24..pe + 26].copy_from_slice(&0x020bu16.to_le_bytes());
-        bytes
-    }
-
-    #[test]
-    fn windows_default_pane_shell_prefers_pwsh_on_path() {
-        let dir = std::env::temp_dir().join(format!(
-            "herdr-windows-default-shell-pwsh-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let pwsh = dir.join("pwsh.exe");
-        let image = windows_test_pe(TEST_MACHINE_AMD64, TEST_EXECUTABLE_IMAGE, 1);
-        std::fs::write(&pwsh, image).unwrap();
-        let path = std::env::join_paths([&dir]).unwrap();
-
-        let resolved = default_windows_pane_shell(Some(path));
-        let expected = pwsh.into_os_string().into_string().unwrap();
-
-        let _ = std::fs::remove_dir_all(dir);
-        assert_eq!(resolved, expected);
-    }
-
-    #[test]
-    fn windows_default_pane_shell_falls_back_to_inbox_powershell() {
-        let dir = std::env::temp_dir().join(format!(
-            "herdr-windows-default-shell-fallback-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        // A file that is not a launchable executable must not be selected.
-        std::fs::write(dir.join("pwsh.exe"), b"not a PE image").unwrap();
-        let path = std::env::join_paths([&dir]).unwrap();
-
-        let invalid = default_windows_pane_shell(Some(path));
-
-        let _ = std::fs::remove_dir_all(dir);
-        assert_eq!(invalid, "powershell.exe");
-        assert_eq!(default_windows_pane_shell(None), "powershell.exe");
-    }
-
-    #[test]
-    fn windows_default_pane_shell_rejects_non_executable_pe_images() {
-        let dir = std::env::temp_dir().join(format!(
-            "herdr-windows-default-shell-invalid-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let pwsh = dir.join("pwsh.exe");
-        let path = || std::env::join_paths([&dir]).unwrap();
-
-        let truncated_header = {
-            let mut bytes = b"MZ".to_vec();
-            bytes.resize(0x40, 0);
-            bytes[0x3c..0x40].copy_from_slice(&0x50u32.to_le_bytes());
-            bytes
-        };
-        // One declared section, but the file ends before its 40-byte header.
-        let truncated_section_table = {
-            let mut bytes = windows_test_pe(TEST_MACHINE_AMD64, TEST_EXECUTABLE_IMAGE, 1);
-            bytes.truncate(bytes.len() - 1);
-            bytes
-        };
-        let cases: [(&str, Vec<u8>); 7] = [
-            ("empty", Vec::new()),
-            ("dos signature only", b"MZ".to_vec()),
-            ("truncated pe header", truncated_header),
-            ("truncated section table", truncated_section_table),
-            (
-                "dll",
-                windows_test_pe(TEST_MACHINE_AMD64, TEST_EXECUTABLE_IMAGE | TEST_DLL, 1),
-            ),
-            (
-                "no executable bit",
-                windows_test_pe(TEST_MACHINE_AMD64, 0, 1),
-            ),
-            (
-                "foreign machine",
-                windows_test_pe(0x0200, TEST_EXECUTABLE_IMAGE, 1),
-            ),
-        ];
-
-        for (label, bytes) in cases {
-            std::fs::write(&pwsh, &bytes).unwrap();
-            assert_eq!(
-                default_windows_pane_shell(Some(path())),
-                "powershell.exe",
-                "case {label:?}"
-            );
-        }
-
-        std::fs::write(
-            &pwsh,
-            windows_test_pe(TEST_MACHINE_AMD64, TEST_EXECUTABLE_IMAGE, 0),
-        )
-        .unwrap();
-        assert_eq!(
-            default_windows_pane_shell(Some(path())),
-            "powershell.exe",
-            "case zero sections"
-        );
-
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn windows_executable_machine_compatibility_tracks_native_host() {
-        const I386: u16 = 0x014c;
-        const AMD64: u16 = 0x8664;
-        const ARM64: u16 = 0xaa64;
-
-        assert!(windows_executable_machine_is_compatible(I386, AMD64));
-        assert!(windows_executable_machine_is_compatible(AMD64, AMD64));
-        assert!(!windows_executable_machine_is_compatible(ARM64, AMD64));
-        assert!(windows_executable_machine_is_compatible(I386, ARM64));
-        assert!(windows_executable_machine_is_compatible(AMD64, ARM64));
-        assert!(windows_executable_machine_is_compatible(ARM64, ARM64));
-        assert!(windows_executable_machine_is_compatible(I386, I386));
-        assert!(!windows_executable_machine_is_compatible(AMD64, I386));
-        assert!(!windows_executable_machine_is_compatible(0x0200, AMD64));
-    }
-
-    #[test]
-    fn windows_executable_file_rejects_arm64_image_on_amd64_host() {
-        let dir = std::env::temp_dir().join(format!(
-            "herdr-windows-default-shell-arm64-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let pwsh = dir.join("pwsh.exe");
-        std::fs::write(&pwsh, windows_test_pe(0xaa64, TEST_EXECUTABLE_IMAGE, 1)).unwrap();
-
-        let on_amd64 = is_windows_executable_file_for_host(&pwsh, 0x8664);
-        let on_arm64 = is_windows_executable_file_for_host(&pwsh, 0xaa64);
-        let on_x86 = is_windows_executable_file_for_host(&pwsh, 0x014c);
-
-        let _ = std::fs::remove_dir_all(dir);
-        assert!(!on_amd64, "x64 Windows cannot launch a pure ARM64 image");
-        assert!(on_arm64);
-        assert!(!on_x86);
-    }
-
-    #[test]
-    fn windows_default_pane_shell_skips_invalid_pwsh_candidates() {
-        let base = std::env::temp_dir().join(format!(
-            "herdr-windows-default-shell-skip-{}",
-            std::process::id()
-        ));
-        let invalid_dir = base.join("invalid");
-        let valid_dir = base.join("valid");
-        std::fs::create_dir_all(&invalid_dir).unwrap();
-        std::fs::create_dir_all(&valid_dir).unwrap();
-        std::fs::write(invalid_dir.join("pwsh.exe"), b"MZ").unwrap();
-        let pwsh = valid_dir.join("pwsh.exe");
-        std::fs::write(
-            &pwsh,
-            windows_test_pe(TEST_MACHINE_AMD64, TEST_EXECUTABLE_IMAGE, 1),
-        )
-        .unwrap();
-        let path = std::env::join_paths([&invalid_dir, &valid_dir]).unwrap();
-
-        let resolved = default_windows_pane_shell(Some(path));
-        let expected = pwsh.into_os_string().into_string().unwrap();
-
-        let _ = std::fs::remove_dir_all(base);
-        assert_eq!(resolved, expected);
-    }
-
     #[test]
     fn shell_mode_auto_uses_login_shell_only_on_macos() {
         assert!(shell_mode_uses_login_shell(
@@ -4847,10 +4331,6 @@ mod tests {
         assert!(!shell_mode_uses_login_shell(
             crate::config::ShellModeConfig::Auto,
             ShellLaunchTarget::OtherUnix
-        ));
-        assert!(!shell_mode_uses_login_shell(
-            crate::config::ShellModeConfig::Auto,
-            ShellLaunchTarget::Windows
         ));
         assert!(shell_mode_uses_login_shell(
             crate::config::ShellModeConfig::Login,
@@ -4893,122 +4373,6 @@ mod tests {
     }
 
     #[test]
-    fn windows_login_shell_builder_launches_configured_shell_with_login_flag() {
-        let cmd = pane_shell_command_builder_for_target(
-            PaneShellConfig::new("bash.exe", crate::config::ShellModeConfig::Login),
-            ShellLaunchTarget::Windows,
-        )
-        .unwrap();
-
-        assert!(
-            !cmd.is_default_prog(),
-            "Windows login mode must not fall back to the default program (cmd.exe)"
-        );
-        assert_eq!(
-            cmd.get_argv(),
-            &[
-                std::ffi::OsString::from("bash.exe"),
-                std::ffi::OsString::from("-l"),
-            ]
-        );
-    }
-
-    #[test]
-    fn windows_login_shell_builder_launches_native_shells_without_flag() {
-        for shell in ["cmd.exe", "C:\\Windows\\System32\\cmd.exe"] {
-            let cmd = pane_shell_command_builder_for_target(
-                PaneShellConfig::new(shell, crate::config::ShellModeConfig::Login),
-                ShellLaunchTarget::Windows,
-            )
-            .unwrap();
-
-            assert!(!cmd.is_default_prog(), "shell {shell:?}");
-            assert_eq!(
-                cmd.get_argv(),
-                &[std::ffi::OsString::from(shell)],
-                "shell {shell:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn windows_login_powershell_builder_injects_prompt_cwd_shell_integration() {
-        for shell in [
-            "powershell.exe",
-            "pwsh.exe",
-            "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
-        ] {
-            let cmd = pane_shell_command_builder_for_target(
-                PaneShellConfig::new(shell, crate::config::ShellModeConfig::Login),
-                ShellLaunchTarget::Windows,
-            )
-            .unwrap();
-
-            assert_eq!(
-                cmd.get_argv(),
-                &[
-                    std::ffi::OsString::from(shell),
-                    std::ffi::OsString::from("-NoExit"),
-                    std::ffi::OsString::from("-Command"),
-                    std::ffi::OsString::from(WINDOWS_POWERSHELL_SHELL_INTEGRATION_COMMAND),
-                ],
-                "shell {shell:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn windows_login_shell_args_maps_posix_shells_to_login_flag() {
-        for shell in [
-            "sh",
-            "sh.exe",
-            "bash",
-            "bash.exe",
-            "BASH.EXE",
-            "zsh",
-            "zsh.exe",
-            "ksh",
-            "dash",
-            "ash",
-            "mksh",
-            "fish",
-            "fish.exe",
-            "csh",
-            "csh.exe",
-            "tcsh",
-            "tcsh.exe",
-            "C:\\Program Files\\Git\\bin\\bash.exe",
-        ] {
-            assert_eq!(
-                windows_login_shell_args(shell),
-                &["-l"],
-                "shell {shell:?} should get the login flag"
-            );
-        }
-    }
-
-    #[test]
-    fn windows_login_shell_args_omits_flag_for_shells_without_login_concept() {
-        for shell in [
-            "cmd",
-            "cmd.exe",
-            "powershell",
-            "powershell.exe",
-            "pwsh",
-            "pwsh.exe",
-            "nu",
-            "nu.exe",
-            "C:\\Windows\\System32\\cmd.exe",
-        ] {
-            assert_eq!(
-                windows_login_shell_args(shell),
-                &[] as &[&str],
-                "shell {shell:?} must not get a login flag"
-            );
-        }
-    }
-
-    #[test]
     fn auto_shell_builder_keeps_direct_shell_on_non_macos_target() {
         let cmd = pane_shell_command_builder_for_target(
             PaneShellConfig::new("/bin/sh", crate::config::ShellModeConfig::Auto),
@@ -5017,116 +4381,6 @@ mod tests {
         .unwrap();
         assert!(!cmd.is_default_prog());
         assert_eq!(cmd.get_argv(), &[std::ffi::OsString::from("/bin/sh")]);
-    }
-
-    #[test]
-    fn windows_powershell_builder_injects_prompt_cwd_shell_integration() {
-        for shell in [
-            "powershell.exe",
-            "pwsh.exe",
-            "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
-        ] {
-            let cmd = pane_shell_command_builder_for_target(
-                PaneShellConfig::new(shell, crate::config::ShellModeConfig::NonLogin),
-                ShellLaunchTarget::Windows,
-            )
-            .unwrap();
-
-            assert_eq!(
-                cmd.get_argv(),
-                &[
-                    std::ffi::OsString::from(shell),
-                    std::ffi::OsString::from("-NoExit"),
-                    std::ffi::OsString::from("-Command"),
-                    std::ffi::OsString::from(WINDOWS_POWERSHELL_SHELL_INTEGRATION_COMMAND),
-                ]
-            );
-        }
-
-        let script = WINDOWS_POWERSHELL_SHELL_INTEGRATION_COMMAND;
-        let cwd_sync = script
-            .find("[Environment]::CurrentDirectory = $loc.ProviderPath")
-            .expect("wrapper must synchronize the Win32 process cwd");
-        let osc_report = script.find("]9;9;").expect("wrapper must emit OSC 9;9");
-        assert!(cwd_sync < osc_report, "cwd sync must precede OSC report");
-        assert!(
-            script.contains("$global:__HerdrOriginalPrompt = $function:prompt"),
-            "must wrap the profile-defined prompt: {script}"
-        );
-        assert!(
-            script.contains("$null -eq $global:__HerdrOriginalPrompt"),
-            "wrap must be idempotent for nested sessions: {script}"
-        );
-        assert!(
-            script.contains("'FileSystem'"),
-            "must not report non-filesystem provider paths: {script}"
-        );
-        assert!(
-            !script.contains('"'),
-            "double quotes corrupt the powershell.exe command-line round-trip: {script}"
-        );
-        let invoke_original = script
-            .find("@(& $global:__HerdrOriginalPrompt)")
-            .expect("wrapper must invoke the original prompt");
-        let cwd_lookup = script
-            .find("$loc =")
-            .expect("wrapper must look up the current location");
-        assert!(
-            invoke_original < cwd_lookup,
-            "original prompt must run first or $? is reset before a status-aware prompt reads it: {script}"
-        );
-    }
-
-    #[test]
-    fn windows_non_powershell_builder_launches_plain_shell() {
-        let cmd = pane_shell_command_builder_for_target(
-            PaneShellConfig::new("cmd.exe", crate::config::ShellModeConfig::NonLogin),
-            ShellLaunchTarget::Windows,
-        )
-        .unwrap();
-
-        assert_eq!(cmd.get_argv(), &[std::ffi::OsString::from("cmd.exe")]);
-    }
-
-    #[test]
-    fn unix_powershell_builder_launches_plain_shell() {
-        let cmd = pane_shell_command_builder_for_target(
-            PaneShellConfig::new("pwsh", crate::config::ShellModeConfig::NonLogin),
-            ShellLaunchTarget::OtherUnix,
-        )
-        .unwrap();
-
-        assert_eq!(cmd.get_argv(), &[std::ffi::OsString::from("pwsh")]);
-    }
-
-    #[test]
-    fn windows_powershell_pane_shell_predicate_requires_windows_and_powershell() {
-        for mode in [
-            crate::config::ShellModeConfig::NonLogin,
-            crate::config::ShellModeConfig::Login,
-        ] {
-            let pwsh = PaneShellConfig::new("pwsh.exe", mode);
-            assert!(
-                uses_windows_powershell_pane_shell_for_target(pwsh, ShellLaunchTarget::Windows),
-                "mode {mode:?}"
-            );
-            assert!(!uses_windows_powershell_pane_shell_for_target(
-                pwsh,
-                ShellLaunchTarget::OtherUnix
-            ));
-            assert!(!uses_windows_powershell_pane_shell_for_target(
-                pwsh,
-                ShellLaunchTarget::Macos
-            ));
-        }
-        assert!(!uses_windows_powershell_pane_shell_for_target(
-            PaneShellConfig::new("cmd.exe", crate::config::ShellModeConfig::NonLogin),
-            ShellLaunchTarget::Windows
-        ));
-        assert!(!uses_windows_powershell_pane_shell_for_target(
-            PaneShellConfig::new("cmd.exe", crate::config::ShellModeConfig::Login),
-            ShellLaunchTarget::Windows
-        ));
     }
 
     #[test]
@@ -6047,69 +5301,6 @@ mod tests {
             pending_foreground_shell_clear: false,
             pending_restore_probe: false,
             elapsed_since_process_check: std::time::Duration::from_secs(1),
-        }
-    }
-
-    #[test]
-    fn windows_foreground_observation_schedule_preserves_lifecycle_checks() {
-        let quiet = ProcessProbeInput {
-            current_agent: Some(Agent::Codex),
-            ..process_probe_input()
-        };
-        let before_safety_bound = PROCESS_RECHECK_IDENTIFIED - std::time::Duration::from_millis(1);
-        let content_retry = std::time::Duration::from_millis(300);
-        let observe = |lifecycle, content_changed, elapsed, input| {
-            should_observe_foreground_process_group(lifecycle, content_changed, elapsed, input)
-        };
-        let content_due = |last: Option<u64>, current, elapsed| {
-            last != Some(current) && (last.is_some() || elapsed >= content_retry)
-        };
-
-        assert!(!observe(false, false, before_safety_bound, quiet));
-        assert!(observe(false, true, before_safety_bound, quiet));
-        assert!(observe(true, true, before_safety_bound, quiet));
-        assert!(content_due(Some(0), 1, std::time::Duration::ZERO));
-        assert!(!content_due(
-            None,
-            1,
-            content_retry - std::time::Duration::from_millis(1)
-        ));
-        assert!(content_due(None, 1, content_retry));
-        assert!(observe(
-            false,
-            false,
-            before_safety_bound,
-            ProcessProbeInput {
-                elapsed_since_process_check: PROCESS_RECHECK_IDENTIFIED,
-                ..quiet
-            }
-        ));
-        assert!(observe(true, false, PROCESS_RECHECK_IDENTIFIED, quiet));
-
-        for immediate in [
-            ProcessProbeInput {
-                has_process_probe: false,
-                ..quiet
-            },
-            ProcessProbeInput {
-                current_agent: None,
-                acquisition_age: Some(std::time::Duration::ZERO),
-                ..quiet
-            },
-            ProcessProbeInput {
-                pending_restore_probe: true,
-                ..quiet
-            },
-            ProcessProbeInput {
-                suppressed_agent: Some(Agent::Codex),
-                ..quiet
-            },
-            ProcessProbeInput {
-                pending_foreground_shell_clear: true,
-                ..quiet
-            },
-        ] {
-            assert!(observe(false, false, std::time::Duration::ZERO, immediate));
         }
     }
 

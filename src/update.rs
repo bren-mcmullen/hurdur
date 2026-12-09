@@ -9,16 +9,12 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
-#[cfg(not(windows))]
 use std::io;
-#[cfg(not(windows))]
 use std::io::{BufRead, BufReader, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-#[cfg(not(windows))]
 use std::time::{Duration, Instant};
 
-#[cfg(not(windows))]
 use interprocess::local_socket::traits::Stream as _;
 use serde::{Deserialize, Deserializer};
 
@@ -33,13 +29,9 @@ const MISE_INSTALLS_DIR_ENV: &str = "MISE_INSTALLS_DIR";
 const FAKE_UPDATE_VERSION_ENV: &str = "HERDR_FAKE_UPDATE_VERSION";
 const FAKE_UPDATE_NOTES_VERSION_ENV: &str = "HERDR_FAKE_UPDATE_NOTES_VERSION";
 const DEFAULT_FAKE_UPDATE_NOTES_VERSION: &str = "0.3.0";
-#[cfg(not(windows))]
 const SERVER_STOP_RESPONSE_TIMEOUT: Duration = Duration::from_secs(5);
-#[cfg(not(windows))]
 const SERVER_HANDOFF_REQUEST_TIMEOUT: Duration = Duration::from_secs(240);
-#[cfg(not(windows))]
 const SERVER_HANDOFF_CONFIRM_TIMEOUT: Duration = Duration::from_secs(30);
-#[cfg(not(windows))]
 const SERVER_SHUTDOWN_POLL_INTERVAL: Duration = Duration::from_millis(100);
 fn fake_release_notes_body(version: &str) -> String {
     let notes_version = env::var(FAKE_UPDATE_NOTES_VERSION_ENV)
@@ -124,8 +116,6 @@ impl UpdateChannel {
 struct AssetRef {
     url: String,
     sha256: Option<String>,
-    #[cfg(windows)]
-    format: Option<String>,
 }
 
 impl<'de> Deserialize<'de> for AssetRef {
@@ -138,8 +128,6 @@ impl<'de> Deserialize<'de> for AssetRef {
             serde_json::Value::String(url) if !url.trim().is_empty() => Ok(Self {
                 url: url.trim().to_string(),
                 sha256: None,
-                #[cfg(windows)]
-                format: None,
             }),
             serde_json::Value::Object(mut object) => {
                 let url = object
@@ -149,18 +137,12 @@ impl<'de> Deserialize<'de> for AssetRef {
                 let sha256 = object
                     .remove("sha256")
                     .and_then(|value| value.as_str().map(str::to_string));
-                #[cfg(windows)]
-                let format = object
-                    .remove("format")
-                    .and_then(|value| value.as_str().map(str::to_string));
                 if url.trim().is_empty() {
                     return Err(serde::de::Error::custom("asset url must not be empty"));
                 }
                 Ok(Self {
                     url: url.trim().to_string(),
                     sha256: sha256.filter(|value| !value.trim().is_empty()),
-                    #[cfg(windows)]
-                    format: format.filter(|value| !value.trim().is_empty()),
                 })
             }
             _ => Err(serde::de::Error::custom(
@@ -170,37 +152,11 @@ impl<'de> Deserialize<'de> for AssetRef {
     }
 }
 
-#[cfg(windows)]
-impl AssetRef {
-    fn package_format(&self) -> Result<String, String> {
-        let format = self
-            .format
-            .clone()
-            .unwrap_or_else(|| {
-                if self.url.to_ascii_lowercase().ends_with(".zip") {
-                    "zip"
-                } else {
-                    "exe"
-                }
-                .into()
-            })
-            .to_ascii_lowercase();
-        match format.as_str() {
-            "zip" | "exe" => Ok(format),
-            _ => Err(format!(
-                "update manifest asset has unsupported format '{format}'"
-            )),
-        }
-    }
-}
-
 #[derive(Deserialize)]
 struct UpdateManifest {
     version: String,
-    #[cfg(not(windows))]
     endpoint_generation: Option<u32>,
     /// Thin-client protocol spoken by this release, when advertised by the manifest.
-    #[cfg(not(windows))]
     protocol: Option<u32>,
     notes: String,
     assets: BTreeMap<String, AssetRef>,
@@ -308,14 +264,10 @@ struct ReleaseInfo {
     channel: UpdateChannel,
     build_id: Option<String>,
     commit: Option<String>,
-    #[cfg(not(windows))]
     target_protocol: Option<u32>,
-    #[cfg(not(windows))]
     target_endpoint_generation: Option<u32>,
     download_url: String,
     sha256: Option<String>,
-    #[cfg(windows)]
-    package_format: String,
     notes_body: String,
 }
 
@@ -422,14 +374,10 @@ fn release_info_from_manifest(
         channel: UpdateChannel::Stable,
         build_id: None,
         commit: None,
-        #[cfg(not(windows))]
         target_protocol: manifest.protocol,
-        #[cfg(not(windows))]
         target_endpoint_generation: manifest.endpoint_generation,
         download_url,
         sha256: Some(sha256),
-        #[cfg(windows)]
-        package_format: asset.package_format()?,
         notes_body,
     }))
 }
@@ -511,24 +459,12 @@ fn release_info_from_preview_manifest(
         channel: UpdateChannel::Preview,
         build_id: Some(build_id.to_string()),
         commit: Some(manifest.commit.clone()),
-        #[cfg(not(windows))]
         target_protocol: Some(manifest.protocol),
-        #[cfg(not(windows))]
         target_endpoint_generation: manifest.endpoint_generation,
         download_url,
         sha256: asset.sha256.clone(),
-        #[cfg(windows)]
-        package_format: asset.package_format()?,
         notes_body,
     }))
-}
-
-fn first_windows_stable_is_pending(
-    manifest: &UpdateManifest,
-    is_windows: bool,
-    installed_is_preview: bool,
-) -> bool {
-    is_windows && installed_is_preview && !manifest.assets.contains_key("windows-x86_64")
 }
 
 fn release_info_from_manifests(
@@ -564,10 +500,6 @@ fn release_info_from_manifests(
         }
     }
 
-    if first_windows_stable_is_pending(stable, cfg!(windows), installed_is_preview) {
-        tracing::info!("waiting for the first stable Windows release");
-        return Ok(None);
-    }
     release_info_from_manifest(stable, current, installed_is_preview)
 }
 
@@ -651,13 +583,11 @@ fn check_homebrew_latest() -> Result<Option<Version>, String> {
 // Download + install
 // ---------------------------------------------------------------------------
 
-#[cfg(not(windows))]
 struct DownloadedUpdate {
     current_exe: PathBuf,
     tmp_path: Option<PathBuf>,
 }
 
-#[cfg(not(windows))]
 impl Drop for DownloadedUpdate {
     fn drop(&mut self) {
         if let Some(tmp_path) = self.tmp_path.take() {
@@ -667,7 +597,6 @@ impl Drop for DownloadedUpdate {
 }
 
 /// Download a release to a prepared executable temp file without touching the running server.
-#[cfg(not(windows))]
 fn download_update(release: &ReleaseInfo) -> Result<DownloadedUpdate, String> {
     let current_exe = env::current_exe().map_err(|e| format!("can't find current binary: {e}"))?;
 
@@ -727,7 +656,6 @@ fn download_update(release: &ReleaseInfo) -> Result<DownloadedUpdate, String> {
     })
 }
 
-#[cfg(not(windows))]
 fn install_downloaded_update(mut update: DownloadedUpdate) -> Result<(), String> {
     let tmp_path = update
         .tmp_path
@@ -745,107 +673,6 @@ fn install_downloaded_update(mut update: DownloadedUpdate) -> Result<(), String>
     Ok(())
 }
 
-pub(crate) const WINDOWS_INSTALLER: &str = include_str!("../distribution/install.ps1");
-
-#[cfg(windows)]
-struct DownloadedWindowsUpdate {
-    package_path: PathBuf,
-    installer_path: PathBuf,
-}
-
-#[cfg(windows)]
-impl Drop for DownloadedWindowsUpdate {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.package_path);
-        let _ = fs::remove_file(&self.installer_path);
-    }
-}
-
-#[cfg(windows)]
-fn download_windows_update(release: &ReleaseInfo) -> Result<DownloadedWindowsUpdate, String> {
-    let expected_sha256 = release
-        .sha256
-        .as_deref()
-        .ok_or("Windows update asset is missing a SHA-256 checksum")?;
-    let stem = format!("herdr-update-{}", std::process::id());
-    let update = DownloadedWindowsUpdate {
-        package_path: env::temp_dir().join(format!("{stem}.{}", release.package_format)),
-        installer_path: env::temp_dir().join(format!("{stem}.ps1")),
-    };
-    fs::write(&update.installer_path, WINDOWS_INSTALLER)
-        .map_err(|err| format!("failed to prepare Windows installer: {err}"))?;
-
-    let status = crate::noninteractive_process::curl_command()
-        .args(["-sfL", "--max-time", "120", "-o"])
-        .arg(&update.package_path)
-        .arg(&release.download_url)
-        .status()
-        .map_err(|err| format!("download failed: {err}"))?;
-    if !status.success() {
-        return Err("download failed".into());
-    }
-    crate::checksum::verify_sha256(&update.package_path, expected_sha256)
-        .map_err(|err| format!("downloaded update checksum verification failed: {err}"))?;
-    tracing::info!(sha256 = %expected_sha256, "downloaded update checksum verified");
-
-    Ok(update)
-}
-
-#[cfg(windows)]
-fn install_windows_update_with_installer(
-    release: &ReleaseInfo,
-    update: &DownloadedWindowsUpdate,
-) -> Result<(), String> {
-    let expected_sha256 = release
-        .sha256
-        .as_deref()
-        .ok_or("Windows update asset is missing a SHA-256 checksum")?;
-    let mut command = Command::new("powershell");
-    command
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(&update.installer_path)
-        .args(["-Channel", release.channel.as_str(), "-LocalPackagePath"])
-        .arg(&update.package_path)
-        .args([
-            "-LocalPackageFormat",
-            &release.package_format,
-            "-LocalPackageIdentity",
-            release.label(),
-            "-LocalPackageSha256",
-            expected_sha256,
-        ])
-        // Drop any inherited PSModulePath. When herdr is launched from
-        // PowerShell 7, its Core module paths come first and Windows
-        // PowerShell 5.1 (this `powershell`) fails to autoload cmdlets like
-        // Get-FileHash. Removing it lets 5.1 compute its own default path.
-        // See PowerShell/PowerShell#8635.
-        .env_remove("PSModulePath");
-    let status = command
-        .status()
-        .map_err(|err| format!("failed to run Windows installer: {err}"))?;
-
-    if !status.success() {
-        return Err(format!("Windows installer failed with status {status}"));
-    }
-
-    Ok(())
-}
-
-#[cfg(windows)]
-fn windows_installed_herdr_exe_path() -> Result<PathBuf, String> {
-    if let Some(install_dir) = env::var_os("HERDR_INSTALL_DIR").filter(|value| !value.is_empty()) {
-        return Ok(PathBuf::from(install_dir).join("herdr.exe"));
-    }
-
-    let local_app_data = env::var_os("LOCALAPPDATA")
-        .ok_or("LOCALAPPDATA is not set; cannot locate Herdr install")?;
-    Ok(PathBuf::from(local_app_data)
-        .join("Programs")
-        .join("Herdr")
-        .join("bin")
-        .join("herdr.exe"))
-}
-
 // ---------------------------------------------------------------------------
 // Upgrade flow helpers
 // ---------------------------------------------------------------------------
@@ -858,7 +685,6 @@ fn running_inside_herdr() -> bool {
     running_inside_herdr_env(env::var(crate::HERDR_ENV_VAR).ok().as_deref())
 }
 
-#[cfg(not(windows))]
 fn client_protocol_server_is_running_at(socket_path: &Path) -> bool {
     if !socket_path.exists() {
         return false;
@@ -867,17 +693,14 @@ fn client_protocol_server_is_running_at(socket_path: &Path) -> bool {
     crate::ipc::connect_local_stream(socket_path).is_ok()
 }
 
-#[cfg(not(windows))]
 fn client_protocol_server_is_running() -> bool {
     client_protocol_server_is_running_at(&crate::server::socket_paths::client_socket_path())
 }
 
-#[cfg(not(windows))]
 fn version_label(version: Option<&str>) -> &str {
     version.unwrap_or("unknown")
 }
 
-#[cfg(not(windows))]
 fn update_requires_server_restart(
     server: &crate::api::RuntimeStatus,
     release: &ReleaseInfo,
@@ -892,7 +715,6 @@ fn update_requires_server_restart(
         != Some(target_generation)
 }
 
-#[cfg(not(windows))]
 fn server_supports_live_handoff(server: &crate::api::RuntimeStatus) -> bool {
     server
         .capabilities
@@ -900,7 +722,6 @@ fn server_supports_live_handoff(server: &crate::api::RuntimeStatus) -> bool {
         .is_some_and(|capabilities| capabilities.live_handoff)
 }
 
-#[cfg(not(windows))]
 fn parse_stop_old_servers_after_update_response(input: &str, default_yes: bool) -> Option<bool> {
     let trimmed = input.trim().to_ascii_lowercase();
     match trimmed.as_str() {
@@ -912,14 +733,12 @@ fn parse_stop_old_servers_after_update_response(input: &str, default_yes: bool) 
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg(not(windows))]
 struct RunningServerUpdatePlan {
     target: RunningUpdateTarget,
     server: crate::api::RuntimeStatus,
     requires_server_restart: bool,
 }
 
-#[cfg(not(windows))]
 impl RunningServerUpdatePlan {
     fn label(&self) -> &str {
         &self.target.label
@@ -947,14 +766,12 @@ impl RunningServerUpdatePlan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg(not(windows))]
 struct RunningServerUpdateDecision {
     plan: RunningServerUpdatePlan,
     action: RunningServerUpdateAction,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg(not(windows))]
 enum RunningServerUpdateAction {
     None,
     LiveHandoff,
@@ -962,7 +779,6 @@ enum RunningServerUpdateAction {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg(not(windows))]
 enum RunningServerUpdateOutcome {
     CompatibleServerKept,
     RestartDeferred,
@@ -975,7 +791,6 @@ enum RunningServerUpdateOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg(not(windows))]
 struct RunningSessionUpdateOutcome {
     session_label: String,
     target_noun: &'static str,
@@ -986,7 +801,6 @@ struct RunningSessionUpdateOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg(not(windows))]
 enum FailedHandoffServerState {
     UpdatedServerRunning,
     OldServerRunning(crate::api::RuntimeStatus),
@@ -994,7 +808,6 @@ enum FailedHandoffServerState {
     Unknown(String),
 }
 
-#[cfg(not(windows))]
 fn plan_running_server_updates(
     release: &ReleaseInfo,
 ) -> Result<Vec<RunningServerUpdatePlan>, String> {
@@ -1052,7 +865,6 @@ fn plan_running_server_updates(
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg(not(windows))]
 struct RunningUpdateTarget {
     name: Option<String>,
     label: String,
@@ -1063,7 +875,6 @@ struct RunningUpdateTarget {
     must_be_running: bool,
 }
 
-#[cfg(not(windows))]
 fn running_update_targets() -> Result<Vec<RunningUpdateTarget>, String> {
     if crate::session::explicit_session_requested() {
         return Ok(vec![RunningUpdateTarget {
@@ -1130,7 +941,6 @@ fn running_update_targets() -> Result<Vec<RunningUpdateTarget>, String> {
         .collect())
 }
 
-#[cfg(not(windows))]
 fn target_client_protocol_server_is_running() -> Result<bool, String> {
     if crate::session::explicit_session_requested()
         || std::env::var_os(crate::api::SOCKET_PATH_ENV_VAR).is_some()
@@ -1169,7 +979,6 @@ pub(crate) fn parse_self_update_args(args: &[String]) -> Result<SelfUpdateOption
     Ok(options)
 }
 
-#[cfg(not(windows))]
 fn prompt_to_stop_old_servers_before_update(
     plans: &[RunningServerUpdatePlan],
     release: &ReleaseInfo,
@@ -1218,7 +1027,6 @@ fn prompt_to_stop_old_servers_before_update(
     }
 }
 
-#[cfg(not(windows))]
 fn confirm_running_server_update_action(
     plans: Vec<RunningServerUpdatePlan>,
     release: &ReleaseInfo,
@@ -1273,7 +1081,6 @@ fn confirm_running_server_update_action(
     Ok(decisions)
 }
 
-#[cfg(not(windows))]
 fn target_group_nouns(plans: &[&RunningServerUpdatePlan]) -> (&'static str, &'static str) {
     let all_sessions = plans.iter().all(|plan| plan.target_noun() == "session");
     let all_servers = plans.iter().all(|plan| plan.target_noun() == "server");
@@ -1286,7 +1093,6 @@ fn target_group_nouns(plans: &[&RunningServerUpdatePlan]) -> (&'static str, &'st
     }
 }
 
-#[cfg(not(windows))]
 fn prompt_to_complete_plain_update(
     decisions: &[RunningServerUpdateDecision],
     release: &ReleaseInfo,
@@ -1346,7 +1152,6 @@ fn prompt_to_complete_plain_update(
     }
 }
 
-#[cfg(not(windows))]
 fn mark_plain_update_stop_decisions(
     decisions: Vec<RunningServerUpdateDecision>,
 ) -> Vec<RunningServerUpdateDecision> {
@@ -1361,7 +1166,6 @@ fn mark_plain_update_stop_decisions(
         .collect()
 }
 
-#[cfg(not(windows))]
 fn print_running_session_update_summary(
     plans: &[RunningServerUpdatePlan],
     release: &ReleaseInfo,
@@ -1393,7 +1197,6 @@ fn print_running_session_update_summary(
     eprintln!();
 }
 
-#[cfg(not(windows))]
 fn live_handoff_running_server_for_update(
     plan: &RunningServerUpdatePlan,
     release: &ReleaseInfo,
@@ -1414,7 +1217,6 @@ fn live_handoff_running_server_for_update(
     Ok(())
 }
 
-#[cfg(not(windows))]
 fn runtime_matches_release(status: &crate::api::RuntimeStatus, release: &ReleaseInfo) -> bool {
     let protocol_matches = release
         .target_protocol
@@ -1423,7 +1225,6 @@ fn runtime_matches_release(status: &crate::api::RuntimeStatus, release: &Release
     protocol_matches && version_matches
 }
 
-#[cfg(not(windows))]
 fn classify_failed_live_handoff_state_at(
     socket_path: &Path,
     release: &ReleaseInfo,
@@ -1438,7 +1239,6 @@ fn classify_failed_live_handoff_state_at(
     }
 }
 
-#[cfg(not(windows))]
 fn prompt_to_stop_old_server_after_failed_handoff(
     plan: &RunningServerUpdatePlan,
     release: &ReleaseInfo,
@@ -1487,7 +1287,6 @@ fn prompt_to_stop_old_server_after_failed_handoff(
     }
 }
 
-#[cfg(not(windows))]
 fn recover_failed_live_handoff_for_update(
     plan: &RunningServerUpdatePlan,
     release: &ReleaseInfo,
@@ -1544,7 +1343,6 @@ fn recover_failed_live_handoff_for_update(
     }
 }
 
-#[cfg(not(windows))]
 fn reconnect_or_stop_guidance(plan: &RunningServerUpdatePlan) -> String {
     if let Some(command) = plan.attach_command() {
         format!(
@@ -1559,7 +1357,6 @@ fn reconnect_or_stop_guidance(plan: &RunningServerUpdatePlan) -> String {
     }
 }
 
-#[cfg(not(windows))]
 fn stop_server_via_api_at(socket_path: &Path, timeout: Duration) -> Result<(), String> {
     use crate::api::schema::{EmptyParams, Method};
 
@@ -1572,7 +1369,6 @@ fn stop_server_via_api_at(socket_path: &Path, timeout: Duration) -> Result<(), S
     )
 }
 
-#[cfg(not(windows))]
 fn send_server_update_method_at(
     socket_path: &Path,
     timeout: Duration,
@@ -1641,7 +1437,6 @@ fn live_handoff_server_via_api_at(socket_path: &Path, timeout: Duration) -> Resu
     )
 }
 
-#[cfg(not(windows))]
 fn live_handoff_server_via_api_for_release_at(
     socket_path: &Path,
     timeout: Duration,
@@ -1665,7 +1460,6 @@ fn live_handoff_server_via_api_for_release_at(
     )
 }
 
-#[cfg(not(windows))]
 fn live_handoff_server_via_api_for_update_at(
     socket_path: &Path,
     updated_exe: &Path,
@@ -1679,7 +1473,6 @@ fn live_handoff_server_via_api_for_update_at(
     )
 }
 
-#[cfg(not(windows))]
 fn server_shutdown_confirmed_at(socket_path: &Path) -> Result<bool, String> {
     if !socket_path.exists() {
         return Ok(true);
@@ -1704,7 +1497,6 @@ fn server_shutdown_confirmed_at(socket_path: &Path) -> Result<bool, String> {
     }
 }
 
-#[cfg(not(windows))]
 fn wait_for_server_shutdown_at(socket_path: &Path, timeout: Duration) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
     loop {
@@ -1722,7 +1514,6 @@ fn wait_for_server_shutdown_at(socket_path: &Path, timeout: Duration) -> Result<
     }
 }
 
-#[cfg(not(windows))]
 fn stop_running_server_for_update(plan: &RunningServerUpdatePlan) -> Result<(), String> {
     eprintln!("stopping herdr {} {}...", plan.target_noun(), plan.label());
     stop_server_via_api_at(plan.socket_path(), SERVER_STOP_RESPONSE_TIMEOUT)?;
@@ -1730,7 +1521,6 @@ fn stop_running_server_for_update(plan: &RunningServerUpdatePlan) -> Result<(), 
     Ok(())
 }
 
-#[cfg(not(windows))]
 fn wait_for_server_handoff_at(
     socket_path: &Path,
     timeout: Duration,
@@ -1744,7 +1534,6 @@ fn wait_for_server_handoff_at(
     )
 }
 
-#[cfg(not(windows))]
 fn wait_for_running_server_protocol_at(
     socket_path: &Path,
     timeout: Duration,
@@ -1776,7 +1565,6 @@ fn wait_for_running_server_protocol_at(
     }
 }
 
-#[cfg(not(windows))]
 fn apply_running_session_update_decisions(
     release: &ReleaseInfo,
     updated_exe: &Path,
@@ -1818,7 +1606,6 @@ fn apply_running_session_update_decisions(
     Ok(outcomes)
 }
 
-#[cfg(not(windows))]
 fn print_running_session_update_outcomes(
     outcomes: &[RunningSessionUpdateOutcome],
     release: &ReleaseInfo,
@@ -2027,11 +1814,6 @@ pub(crate) fn is_package_manager_managed_exe_path(path: &Path) -> bool {
         || is_nix_store_exe_path_following_links(path)
 }
 
-#[cfg(not(unix))]
-pub(crate) fn is_package_manager_managed_exe_path(_path: &Path) -> bool {
-    false
-}
-
 fn is_homebrew_managed_exe_path_following_links(path: &Path) -> bool {
     if is_homebrew_managed_exe_path(path) {
         return true;
@@ -2152,14 +1934,13 @@ fn homebrew_cellar_keg_root(path: &Path) -> Option<PathBuf> {
 // Public API
 // ---------------------------------------------------------------------------
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 fn preserve_preview_channel_for_install(
     config_path: &Path,
     configured_channel: UpdateChannel,
     release_channel: UpdateChannel,
 ) -> Result<(), String> {
     if configured_channel == UpdateChannel::Preview && release_channel == UpdateChannel::Stable {
-        // Windows preview defaults would otherwise become stable with the new binary.
         crate::config::update_file_at(config_path, "update channel", |content| {
             let mut document = content
                 .parse::<toml_edit::DocumentMut>()
@@ -2239,37 +2020,6 @@ pub fn self_update(options: SelfUpdateOptions) -> Result<Version, String> {
         tracing::warn!("failed to save pending release notes: {e}");
     }
 
-    #[cfg(windows)]
-    {
-        let _ = options;
-
-        eprintln!(
-            "installing {} with the Windows installer...",
-            release.label()
-        );
-        if let Some(sha256) = &release.sha256 {
-            tracing::debug!(sha256 = %sha256, "selected Windows update asset has checksum");
-        }
-        eprintln!("downloading {}...", release.label());
-        let downloaded_update = download_windows_update(&release)?;
-        eprintln!("downloaded {}", release.label());
-        preserve_preview_channel_for_install(
-            &crate::config::config_path(),
-            channel,
-            release.channel,
-        )?;
-        install_windows_update_with_installer(&release, &downloaded_update)?;
-        let updated_exe = windows_installed_herdr_exe_path()?;
-        eprintln!("installed {}", release.label());
-        print_outdated_integration_notice_with_updated_binary(&updated_exe);
-        eprintln!(
-            "Open a new terminal, or reconnect SSH, then start Herdr again to use the updated client. Running servers remain active; restart them later only if you need server-side changes from {}.",
-            release.label()
-        );
-        print_saved_machine_update_notice();
-    }
-
-    #[cfg(not(windows))]
     {
         let running_server_plans = plan_running_server_updates(&release)?;
         let server_update_decisions =
@@ -2345,7 +2095,6 @@ fn saved_machine_update_notice_lines(
     lines
 }
 
-#[cfg(not(windows))]
 struct KeptServer<'a> {
     label: &'a str,
     version: &'a str,
@@ -2353,7 +2102,6 @@ struct KeptServer<'a> {
     attach_command: Option<&'a str>,
 }
 
-#[cfg(not(windows))]
 impl KeptServer<'_> {
     fn reconnect(&self) -> String {
         match self.attach_command {
@@ -2363,7 +2111,6 @@ impl KeptServer<'_> {
     }
 }
 
-#[cfg(not(windows))]
 fn kept_server_notice_lines(kept: &[KeptServer<'_>], release_label: &str) -> Vec<String> {
     match kept {
         [] => Vec::new(),
@@ -2558,8 +2305,6 @@ fn platform_target() -> (&'static str, &'static str) {
         "linux"
     } else if cfg!(target_os = "macos") {
         "macos"
-    } else if cfg!(target_os = "windows") {
-        "windows"
     } else {
         "unknown"
     };
@@ -2676,7 +2421,6 @@ mod channel_tests {
                 );
                 assert_eq!(release.notes_body, format!("{source} notes"));
                 assert_eq!(release.sha256, Some(format!("{source}-checksum")));
-                #[cfg(not(windows))]
                 assert_eq!(
                     release.target_protocol,
                     Some(if source == "stable" { 22 } else { 23 })
@@ -4179,35 +3923,6 @@ mod tests {
     }
 
     #[test]
-    fn preview_windows_build_waits_for_first_stable_asset() {
-        let without_windows: UpdateManifest = serde_json::from_str(
-            r#"{"version":"9.9.9","notes":"notes","assets":{},"announcement":null}"#,
-        )
-        .unwrap();
-        assert!(first_windows_stable_is_pending(
-            &without_windows,
-            true,
-            true
-        ));
-        assert!(!first_windows_stable_is_pending(
-            &without_windows,
-            true,
-            false
-        ));
-        assert!(!first_windows_stable_is_pending(
-            &without_windows,
-            false,
-            true
-        ));
-
-        let with_windows: UpdateManifest = serde_json::from_str(
-            r#"{"version":"9.9.9","notes":"notes","assets":{"windows-x86_64":"https://example.com/herdr-windows-x86_64.zip"},"announcement":null}"#,
-        )
-        .unwrap();
-        assert!(!first_windows_stable_is_pending(&with_windows, true, true));
-    }
-
-    #[test]
     fn checked_in_distribution_manifest_matches_update_schema() {
         #[derive(Deserialize)]
         struct LegacyUpdateManifest {
@@ -4260,15 +3975,6 @@ mod tests {
             );
         }
 
-        if let Some(windows) = manifest.assets.get("windows-x86_64") {
-            assert!(windows.url.ends_with("/herdr-windows-x86_64.zip"));
-            assert_eq!(
-                manifest.sha256.get("windows-x86_64").map(String::len),
-                Some(64),
-                "missing SHA-256 checksum for windows-x86_64"
-            );
-        }
-
         for (version, release) in &manifest.releases {
             let assets = release
                 .get("assets")
@@ -4295,19 +4001,6 @@ mod tests {
                     url.ends_with(&format!("herdr-{target}")),
                     "unexpected asset name for {version} {target}: {url}"
                 );
-            }
-            if let Some(windows) = assets.get("windows-x86_64") {
-                let windows: AssetRef = serde_json::from_value(windows.clone())
-                    .unwrap_or_else(|_| panic!("invalid Windows asset for release {version}"));
-                assert!(windows.url.ends_with("/herdr-windows-x86_64.zip"));
-                let checksums = release
-                    .get("sha256")
-                    .and_then(serde_json::Value::as_object)
-                    .unwrap_or_else(|| panic!("missing checksums for release {version}"));
-                assert!(checksums
-                    .get("windows-x86_64")
-                    .and_then(serde_json::Value::as_str)
-                    .is_some_and(|value| value.len() == 64));
             }
         }
     }

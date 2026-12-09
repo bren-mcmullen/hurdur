@@ -32,7 +32,6 @@ pub(crate) use shutdown::monitor_host_shutdown;
 mod power;
 pub(crate) use power::monitor_host_power;
 
-const WSL_MARKER_ENV_VARS: &[&str] = &["WSL_DISTRO_NAME", "WSL_INTEROP"];
 const PROCESS_DETECTION_ENV_VAR: &str = "HERDR_PROCESS_DETECTION";
 const CHILD_GROUPS_SCAN_LIMIT: usize = 64;
 /// Upper bound on the number of processes visited while resolving a pane's
@@ -244,36 +243,11 @@ fn copy_config_xattrs(source: RawFd, destination: RawFd) -> std::io::Result<()> 
 pub fn raise_server_nofile_limit() {}
 
 pub(crate) fn should_draw_host_cursor_by_default() -> bool {
-    running_inside_wsl()
+    false
 }
 
 pub(crate) fn should_query_host_terminal_palette() -> bool {
-    !running_inside_wsl()
-}
-
-fn running_inside_wsl() -> bool {
-    static RUNNING_INSIDE_WSL: OnceLock<bool> = OnceLock::new();
-    *RUNNING_INSIDE_WSL.get_or_init(detect_running_inside_wsl)
-}
-
-fn detect_running_inside_wsl() -> bool {
-    proc_file_indicates_wsl("/proc/sys/kernel/osrelease")
-        || proc_file_indicates_wsl("/proc/version")
-        || WSL_MARKER_ENV_VARS
-            .iter()
-            .any(|key| std::env::var_os(key).is_some())
-        || std::path::Path::new("/run/WSL").exists()
-}
-
-fn proc_file_indicates_wsl(path: &str) -> bool {
-    std::fs::read_to_string(path)
-        .map(|text| text_indicates_wsl(&text))
-        .unwrap_or(false)
-}
-
-fn text_indicates_wsl(text: &str) -> bool {
-    let text = text.to_ascii_lowercase();
-    text.contains("microsoft") || text.contains("wsl")
+    true
 }
 
 fn parse_process_detection_mode(value: Option<&str>) -> Result<ProcessDetectionMode, &str> {
@@ -360,31 +334,20 @@ pub fn foreground_job(child_pid: u32) -> Option<ForegroundJob> {
 
 fn foreground_job_for_group(child_pid: u32, process_group_id: u32) -> Option<ForegroundJob> {
     let members = foreground_process_group_members(child_pid, process_group_id)?;
-    foreground_job_from_members(
-        process_group_id,
-        members,
-        running_inside_wsl(),
-        process_argv,
-    )
+    foreground_job_from_members(process_group_id, members, process_argv)
 }
 
 fn foreground_job_from_members(
     process_group_id: u32,
     members: Vec<ProcGroupMember>,
-    running_inside_wsl: bool,
     mut read_argv: impl FnMut(u32) -> Option<Vec<String>>,
 ) -> Option<ForegroundJob> {
     let processes = members
         .into_iter()
         .map(|member| {
-            // Reading procfs cmdline enters access_remote_vm. On WSL, that read can
-            // block indefinitely while a multithreaded process is exiting. A state
-            // check alone has a race, so WSL uses the cheap comm-based identity when
-            // it already identifies a supported agent without inspecting cmdline.
-            let argv =
-                process_allows_remote_memory_read(member.state, &member.comm, running_inside_wsl)
-                    .then(|| read_argv(member.pid))
-                    .flatten();
+            let argv = process_state_allows_remote_memory_read(member.state)
+                .then(|| read_argv(member.pid))
+                .flatten();
             ForegroundProcess {
                 pid: member.pid,
                 name: member.comm,
@@ -636,7 +599,7 @@ pub fn foreground_group_leader_job(process_group_id: u32) -> Option<ForegroundJo
         return None;
     }
 
-    let argv = process_allows_remote_memory_read(state, &name, running_inside_wsl())
+    let argv = process_state_allows_remote_memory_read(state)
         .then(|| process_argv(process_group_id))
         .flatten();
     Some(ForegroundJob {
@@ -758,11 +721,6 @@ fn process_state_allows_remote_memory_read(state: char) -> bool {
     !matches!(state, 'D' | 'Z' | 'X' | 'x')
 }
 
-fn process_allows_remote_memory_read(state: char, comm: &str, running_inside_wsl: bool) -> bool {
-    process_state_allows_remote_memory_read(state)
-        && (!running_inside_wsl || crate::detect::identify_agent(comm).is_none())
-}
-
 fn process_argv(pid: u32) -> Option<Vec<String>> {
     let bytes = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
     if bytes.is_empty() {
@@ -790,8 +748,8 @@ pub fn process_agent_hint(pid: u32) -> Option<crate::detect::Agent> {
     if pid == 0 {
         return None;
     }
-    let (_, comm, state) = process_pgrp_comm_and_state(pid)?;
-    if !process_allows_remote_memory_read(state, &comm, running_inside_wsl()) {
+    let (_, _, state) = process_pgrp_comm_and_state(pid)?;
+    if !process_state_allows_remote_memory_read(state) {
         return None;
     }
     let environ = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
@@ -888,13 +846,6 @@ pub fn open_url(url: &str) -> std::io::Result<Option<std::process::Child>> {
 
 pub fn read_clipboard_image() -> Option<ClipboardImage> {
     let deadline = std::time::Instant::now() + clipboard::TIMEOUT;
-    if running_inside_wsl() {
-        if let Some(image) =
-            read_wsl_clipboard_image_with_command_until(|program| Command::new(program), deadline)
-        {
-            return Some(image);
-        }
-    }
 
     for (mime, extension) in [
         ("image/png", "png"),
@@ -928,29 +879,6 @@ pub fn read_clipboard_image() -> Option<ClipboardImage> {
     }
 
     None
-}
-
-fn read_wsl_clipboard_image_with_command_until(
-    mut command: impl FnMut(&str) -> Command,
-    deadline: std::time::Instant,
-) -> Option<ClipboardImage> {
-    let mut command = command("powershell.exe");
-    command.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-STA",
-        "-Command",
-        "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $image=[System.Windows.Forms.Clipboard]::GetImage(); if ($null -eq $image) { exit 1 }; $stream=[System.IO.MemoryStream]::new(); try { $image.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png); [Console]::OpenStandardOutput().Write($stream.GetBuffer(), 0, [int]$stream.Length) } finally { $stream.Dispose(); $image.Dispose() }",
-    ]);
-    let bytes = read_clipboard_image_until(
-        command,
-        crate::protocol::MAX_CLIPBOARD_IMAGE_PAYLOAD,
-        deadline,
-    )?;
-    bytes_match_image_signature("png", &bytes).then_some(ClipboardImage {
-        bytes,
-        extension: "png",
-    })
 }
 
 fn read_validated_clipboard_image_until(
@@ -1151,16 +1079,6 @@ fn read_validated_clipboard_image(
     )
 }
 
-#[cfg(test)]
-fn read_wsl_clipboard_image_with_command(
-    command: impl FnMut(&str) -> Command,
-) -> Option<ClipboardImage> {
-    read_wsl_clipboard_image_with_command_until(
-        command,
-        std::time::Instant::now() + clipboard::TIMEOUT,
-    )
-}
-
 fn process_session_id(pid: u32) -> Option<i32> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     let rest = stat.get(stat.rfind(')')? + 2..)?;
@@ -1188,14 +1106,6 @@ mod tests {
         assert_eq!(socket_peer_pid(local.as_raw_fd()), Some(pid));
         let (_, parent) = process_name_and_parent(pid).unwrap();
         assert_eq!(parent, std::os::unix::process::parent_id());
-    }
-
-    #[test]
-    fn wsl_marker_detection_matches_kernel_release_text() {
-        assert!(text_indicates_wsl("5.15.167.4-microsoft-standard-WSL2"));
-        assert!(text_indicates_wsl("4.4.0-19041-Microsoft"));
-        assert!(!text_indicates_wsl("6.8.0-64-generic"));
-        assert!(!text_indicates_wsl(""));
     }
 
     #[test]
@@ -1626,38 +1536,6 @@ mod tests {
                     state: 'S',
                 },
             ],
-            true,
-            |pid| {
-                argv_reads.borrow_mut().push(pid);
-                Some(vec![format!("process-{pid}")])
-            },
-        )
-        .unwrap();
-
-        assert_eq!(argv_reads.into_inner(), vec![201]);
-        assert_eq!(job.processes[0].name, "codex");
-        assert_eq!(job.processes[0].argv, None);
-        assert_eq!(job.processes[1].argv, Some(vec!["process-201".to_string()]));
-    }
-
-    #[test]
-    fn foreground_job_on_wsl_skips_known_agents_but_reads_wrappers() {
-        let argv_reads = RefCell::new(Vec::new());
-        let job = foreground_job_from_members(
-            200,
-            vec![
-                ProcGroupMember {
-                    pid: 200,
-                    comm: "codex".to_string(),
-                    state: 'S',
-                },
-                ProcGroupMember {
-                    pid: 201,
-                    comm: "node".to_string(),
-                    state: 'S',
-                },
-            ],
-            true,
             |pid| {
                 argv_reads.borrow_mut().push(pid);
                 Some(vec![format!("process-{pid}")])
@@ -2139,24 +2017,6 @@ mod tests {
                 &["-c", "printf '\\211PNG\\r\\n\\032\\nrest-of-image'"],
                 "png"
             ),
-            Some(ClipboardImage {
-                bytes: b"\x89PNG\r\n\x1a\nrest-of-image".to_vec(),
-                extension: "png",
-            })
-        );
-    }
-
-    #[test]
-    fn read_wsl_clipboard_image_accepts_png_from_windows_command() {
-        assert_eq!(
-            read_wsl_clipboard_image_with_command(|program| {
-                assert_eq!(program, "powershell.exe");
-                let mut command = Command::new("sh");
-                command
-                    .arg("-c")
-                    .arg("printf '\\211PNG\\r\\n\\032\\nrest-of-image'");
-                command
-            }),
             Some(ClipboardImage {
                 bytes: b"\x89PNG\r\n\x1a\nrest-of-image".to_vec(),
                 extension: "png",

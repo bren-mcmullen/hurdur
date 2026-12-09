@@ -38,10 +38,6 @@ impl FileTransport {
         {
             self.inner.as_mut()?.probe()
         }
-        #[cfg(not(unix))]
-        {
-            None
-        }
     }
 
     /// Returns a complete, closed file containing exactly `data`, or requests
@@ -51,11 +47,6 @@ impl FileTransport {
         #[cfg(unix)]
         {
             self.inner.as_mut()?.prepare(data)
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = data;
-            None
         }
     }
 }

@@ -17,23 +17,6 @@ pub fn write(bytes: []const u8) void {
     switch (builtin.os.tag) {
         .freestanding, .other => {},
 
-        .windows => {
-            const windows = std.os.windows;
-            const handle = windows.peb().ProcessParameters.hStdError;
-            var iosb: windows.IO_STATUS_BLOCK = undefined;
-            _ = windows.ntdll.NtWriteFile(
-                handle,
-                null, // event
-                null, // APC routine
-                null, // APC context
-                &iosb,
-                bytes.ptr,
-                @intCast(bytes.len),
-                null, // byte offset
-                null, // key
-            );
-        },
-
         else => {
             const posix = std.posix;
             var i: usize = 0;

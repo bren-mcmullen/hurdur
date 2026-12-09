@@ -331,7 +331,7 @@ name = "Worktree Bootstrap"
 version = "0.1.0"
 min_herdr_version = "0.7.0"
 description = "Prepare new worktrees"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[build]]
 command = ["bun", "install"]
@@ -362,8 +362,7 @@ action = "bootstrap"
 `min_herdr_version` is required. The server refuses to link a plugin when the
 field is missing, invalid, or newer than the running Herdr binary.
 
-Declare `platforms` at the top level with the OS identifiers (`linux`, `macos`,
-`windows`) your plugin supports. Omitting `platforms` is allowed for local
+Declare `platforms` at the top level with the OS identifiers (`linux`, `macos`) your plugin supports. Omitting `platforms` is allowed for local
 development — `plugin.link` succeeds but the response includes a warning.
 Individual build commands, actions, event hooks, panes, and link handlers can
 declare their own `platforms` to override the plugin-level list; if omitted they
@@ -441,7 +440,7 @@ returns `plugin_pane_focused`; close returns `plugin_pane_closed`.
 ## Socket transport
 
 Herdr uses newline-delimited JSON over a local socket. On Unix, that socket is a
-Unix domain socket. On Windows, it is a named pipe.
+Unix domain socket.
 
 Send one request per line:
 
@@ -478,7 +477,7 @@ Resolution order:
 Use `HERDR_SOCKET_PATH` only for low-level overrides.
 
 For plugins, prefer invoking `HERDR_BIN_PATH` and the CLI wrappers when you need
-portable Windows behavior. Raw socket clients are responsible for using the
+portable behavior. Raw socket clients are responsible for using the
 platform-native local socket form.
 
 ## Agent state reporting

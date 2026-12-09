@@ -464,10 +464,6 @@ pub const StreamHandler = struct {
                                 command,
                             ));
                         },
-
-                        .windows => {
-                            // TODO
-                        },
                     }
                 }
             },
@@ -1479,11 +1475,6 @@ pub const StreamHandler = struct {
 
             // Report the change.
             self.surfaceMessageWriter(.{ .pwd_change = .{ .stable = "" } });
-            return;
-        }
-
-        if (builtin.os.tag == .windows) {
-            log.warn("reportPwd unimplemented on windows", .{});
             return;
         }
 

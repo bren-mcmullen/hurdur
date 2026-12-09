@@ -53,7 +53,7 @@ pub fn build(b: *std.Build) !void {
         bool,
         "enable-libxml2-iconv",
         "Build libxml2 with iconv",
-    ) orelse (target.result.os.tag != .windows);
+    ) orelse (true);
     const freetype_enabled = b.option(bool, "enable-freetype", "Build freetype") orelse true;
 
     const module = b.addModule("fontconfig", .{
@@ -121,7 +121,7 @@ fn buildLib(b: *std.Build, module: *std.Build.Module, options: anytype) !*std.Bu
 
     const dynamic_link_opts = options.dynamic_link_opts;
 
-    if (target.result.os.tag != .windows) {
+    {
         lib.root_module.linkSystemLibrary("pthread", dynamic_link_opts);
     }
 
@@ -209,14 +209,7 @@ fn buildLib(b: *std.Build, module: *std.Build.Module, options: anytype) !*std.Bu
 
         else => @panic("unsupported arch"),
     }
-    if (target.result.os.tag == .windows) {
-        try flags.appendSlice(b.allocator, &.{
-            "-DFC_CACHEDIR=\"LOCAL_APPDATA_FONTCONFIG_CACHE\"",
-            "-DFC_TEMPLATEDIR=\"c:/share/fontconfig/conf.avail\"",
-            "-DCONFIGDIR=\"c:/etc/fonts/conf.d\"",
-            "-DFC_DEFAULT_FONTS=\"\\t<dir>WINDOWSFONTDIR</dir>\\n\\t<dir>WINDOWSUSERFONTDIR</dir>\\n\"",
-        });
-    } else {
+    {
         try flags.appendSlice(b.allocator, &.{
             "-DHAVE_FSTATFS",
             "-DHAVE_FSTATVFS",
@@ -288,12 +281,6 @@ fn buildLib(b: *std.Build, module: *std.Build.Module, options: anytype) !*std.Bu
             "-DLIBXML_STATIC",
             "-DLIBXML_PUSH_ENABLED",
         });
-        if (target.result.os.tag == .windows) {
-            // NOTE: this should be defined on all targets
-            try flags.appendSlice(b.allocator, &.{
-                "-Werror=implicit-function-declaration",
-            });
-        }
 
         if (b.systemIntegrationOption("libxml2", .{})) {
             lib.root_module.linkSystemLibrary("libxml-2.0", dynamic_link_opts);

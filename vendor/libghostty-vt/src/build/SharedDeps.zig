@@ -475,27 +475,15 @@ pub fn add(
     // C files
     step.root_module.link_libc = true;
     step.root_module.addIncludePath(b.path("src/stb"));
-    // Disable ubsan for MSVC: Zig's ubsan runtime cannot be bundled
-    // on Windows (LNK4229), leaving __ubsan_handle_* unresolved when
-    // the static archive is consumed by an external linker.
     step.root_module.addCSourceFiles(.{
         .files = &.{"src/stb/stb.c"},
-        .flags = if (step.rootModuleTarget().abi == .msvc)
-            &.{ "-fno-sanitize=undefined", "-fno-sanitize-trap=undefined" }
-        else
-            &.{},
+        .flags = &.{},
     });
     if (step.rootModuleTarget().os.tag == .linux) {
         step.root_module.addIncludePath(b.path("src/apprt/gtk"));
     }
 
-    // libcpp is required for various dependencies. On MSVC, we must
-    // not use linkLibCpp because Zig unconditionally passes -nostdinc++
-    // and then adds its bundled libc++/libc++abi include paths, which
-    // conflict with MSVC's own C++ runtime headers. The MSVC SDK
-    // include directories (already added via linkLibC above) contain
-    // both C and C++ headers, so linkLibCpp is not needed.
-    if (step.rootModuleTarget().abi != .msvc) {
+    {
         step.root_module.link_libcpp = true;
     }
 
@@ -965,10 +953,6 @@ pub fn addSimd(
             b.fmt("-DHWY_DISABLED_TARGETS={}", .{HWY_DISABLED_TARGETS}),
         );
 
-        // MSVC requires explicit std specification otherwise these
-        // are guarded, at least on Windows 2025. Doing it unconditionally
-        // doesn't cause any issues on other platforms and ensures we get
-        // C++17 support on MSVC.
         try flags.append(
             b.allocator,
             "-std=c++17",
@@ -989,20 +973,6 @@ pub fn addSimd(
             b.allocator,
             "-DSIMDUTF_NO_LIBCXX",
         );
-
-        // Disable ubsan for Windows C/C++ objects to avoid undefined
-        // __ubsan_handle_* references. The Zig libraries on Windows don't
-        // currently bundle a matching UBSan runtime for these objects in
-        // our build configurations (this affects both MSVC and GNU ABIs).
-        if (target.result.os.tag == .windows) try flags.appendSlice(b.allocator, &.{
-            "-fno-sanitize=undefined",
-            "-fno-sanitize-trap=undefined",
-        });
-        if (target.result.abi == .msvc) try flags.appendSlice(b.allocator, &.{
-            // -fno-autolink also drops UCRT's /alternatename fallback.
-            "-D_Avx2WmemEnabledWeakValue=_Avx2WmemEnabled",
-            "-fno-autolink",
-        });
 
         m.addCSourceFiles(.{
             .files = &.{

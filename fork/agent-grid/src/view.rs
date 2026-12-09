@@ -252,6 +252,19 @@ fn wrap_cells(text: &str, width: usize) -> Vec<String> {
     lines
 }
 
+#[derive(Debug, PartialEq, Eq)]
+struct ArrangementKey {
+    revision: u64,
+    width: usize,
+    height: usize,
+    selected: String,
+    query: String,
+    zoom: bool,
+    hide_completed: bool,
+    attention: bool,
+    artifacts_selected: bool,
+}
+
 #[derive(Default)]
 pub struct View {
     pub selected: String,
@@ -285,7 +298,7 @@ pub struct View {
     pub return_to: String,
     indices: HashMap<String, usize>,
     inventory_key: Option<(u64, String, bool, bool)>,
-    arrangement_key: Option<(u64, usize, usize, String, String, bool, bool, bool, bool)>,
+    arrangement_key: Option<ArrangementKey>,
     overview_revision: Option<u64>,
     overview_value: (HashMap<String, usize>, String),
 }
@@ -433,17 +446,17 @@ impl View {
         true
     }
     pub fn arrange(&mut self, state: &State, width: usize, height: usize) {
-        let key = (
-            state.revision,
+        let key = ArrangementKey {
+            revision: state.revision,
             width,
             height,
-            self.selected.clone(),
-            self.query.clone(),
-            self.zoom,
-            self.hide_completed,
-            self.attention_active(),
-            self.artifacts_selected,
-        );
+            selected: self.selected.clone(),
+            query: self.query.clone(),
+            zoom: self.zoom,
+            hide_completed: self.hide_completed,
+            attention: self.attention_active(),
+            artifacts_selected: self.artifacts_selected,
+        };
         if state.revision != 0 && self.arrangement_key.as_ref() == Some(&key) {
             return;
         }
@@ -544,17 +557,11 @@ impl View {
         } else {
             None
         };
-        self.arrangement_key = Some((
-            state.revision,
-            width,
-            height,
-            self.selected.clone(),
-            self.query.clone(),
-            self.zoom,
-            self.hide_completed,
-            self.attention_active(),
-            self.artifacts_selected,
-        ));
+        self.arrangement_key = Some(ArrangementKey {
+            selected: self.selected.clone(),
+            artifacts_selected: self.artifacts_selected,
+            ..key
+        });
     }
     pub fn animating(&self, state: &State) -> bool {
         if self.zoom

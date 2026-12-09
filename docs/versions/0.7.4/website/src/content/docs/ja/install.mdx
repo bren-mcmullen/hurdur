@@ -1,9 +1,9 @@
 ---
 title: Herdr のインストール
-description: Linux、macOS、Windows ベータでの Herdr のインストール、アップデート、動作確認。
+description: Linux と macOS での Herdr のインストール、アップデート、動作確認。
 ---
 
-Herdr は Linux と macOS 向けに安定版バイナリを提供しています。ネイティブ Windows 対応はプレビュー限定のベータです。
+Herdr は Linux と macOS 向けに安定版バイナリを提供しています。
 
 ## インストール
 
@@ -13,13 +13,7 @@ Linux または macOS では次を実行します:
 curl -fsSL https://herdr.dev/install.sh | sh
 ```
 
-Windows プレビューベータでは、プレビューチャンネルをインストールします:
-
-```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://herdr.dev/install.ps1 | iex"
-```
-
-インストーラーはプラットフォームに合ったリリースバイナリをダウンロードして PATH 上に配置します。Windows では Herdr が設定を変更せずにデフォルトでプレビューを使います。インストーラーはバージョン付きインストールフォルダーを使い、`current` ジャンクションを更新します。そのため、アップデート時に実行中の `herdr.exe` を上書きする必要がありません。
+インストーラーはプラットフォームに合ったリリースバイナリをダウンロードして PATH 上に配置します。
 
 ## Homebrew でインストール
 
@@ -90,14 +84,6 @@ chmod +x herdr-linux-x86_64
 mv herdr-linux-x86_64 ~/.local/bin/herdr
 ```
 
-### Windows ベータのダウンロード
-
-ネイティブ Windows 対応がベータの間、Windows バイナリはプレビューリリースでのみ公開されます。通常のテストには上記のプレビューインストーラーを使うか、プレビューの GitHub プレリリースから Windows アセットをダウンロードしてください:
-
-| システム | アセット |
-| --- | --- |
-| Windows x86_64 ベータ | `herdr-windows-x86_64.exe` |
-
 ## 動作確認
 
 Herdr を起動します:
@@ -134,8 +120,6 @@ herdr channel set stable
 
 プレビュービルドは、現在の開発ブランチから手動で公開される GitHub プレリリースです。次の安定版リリースより前に修正が欲しいときに便利ですが、リグレッションの可能性があります。Homebrew、mise、Nix のインストールはプレビューチャンネルを使いません。
 
-Windows ベータビルドは今のところプレビュー限定です。安定版の Windows リリースが提供されるまで、Windows では `herdr channel set stable` は拒否されます。
-
 デフォルトでは、`herdr update` は新しいバイナリをインストールし、互換性のある実行中セッションには手を付けません。アップデートが Herdr のクライアント/サーバープロトコルを変更する場合、Herdr はインストール後に古いサーバーを停止するか尋ねます。新しいバージョンを使うには古いサーバーを停止してください。停止するとペインのプロセスは終了します。デフォルトセッションでは `herdr server stop` を実行してから再度 `herdr` を実行します。名前付きセッションでは `herdr session stop <name>` を実行してから再度 `herdr session attach <name>` を実行します。
 
 対応する実行中セッションで実験的なライブサーバーハンドオフにオプトインするには:
@@ -148,4 +132,4 @@ herdr update --handoff
 
 ## 動作要件
 
-Herdr の安定版リリースは Linux と macOS をサポートします。ネイティブ Windows ビルドはプレビュー限定のベータリリースです。サポートされるワークフローと既知の制限は [Windows ベータ](/ja/docs/windows-beta/)を参照してください。
+Herdr の安定版リリースは Linux と macOS をサポートします。

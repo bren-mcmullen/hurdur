@@ -1,9 +1,9 @@
 ---
 title: 安装 Herdr
-description: 在 Linux、macOS 和 Windows 测试版上安装、更新和验证 Herdr。
+description: 在 Linux 和 macOS 上安装、更新和验证 Herdr。
 ---
 
-Herdr 为 Linux 和 macOS 提供稳定版二进制文件。Windows 原生支持是仅限预览版的测试版。
+Herdr 为 Linux 和 macOS 提供稳定版二进制文件。
 
 ## 安装
 
@@ -13,13 +13,7 @@ Herdr 为 Linux 和 macOS 提供稳定版二进制文件。Windows 原生支持�
 curl -fsSL https://herdr.dev/install.sh | sh
 ```
 
-在 Windows 预览测试版上,安装预览通道:
-
-```powershell
-powershell -ExecutionPolicy Bypass -c "irm https://herdr.dev/install.ps1 | iex"
-```
-
-安装器会下载适合你平台的发布二进制文件并放到 PATH 上。在 Windows 上,Herdr 默认使用预览通道,且不会修改你的配置。安装器使用带版本号的安装文件夹,并更新一个 `current` 联接点,因此更新时不需要覆盖正在运行的 `herdr.exe`。
+安装器会下载适合你平台的发布二进制文件并放到 PATH 上。
 
 ## 用 Homebrew 安装
 
@@ -90,14 +84,6 @@ chmod +x herdr-linux-x86_64
 mv herdr-linux-x86_64 ~/.local/bin/herdr
 ```
 
-### Windows 测试版下载
-
-在 Windows 原生支持处于测试阶段期间,Windows 二进制文件只在预览版发布中提供。常规测试请使用上面的预览安装器,或从预览的 GitHub 预发布中下载 Windows 产物:
-
-| 系统 | 产物 |
-| --- | --- |
-| Windows x86_64 测试版 | `herdr-windows-x86_64.exe` |
-
 ## 验证
 
 启动 Herdr:
@@ -134,8 +120,6 @@ herdr channel set stable
 
 预览构建是从当前开发分支手动发布的 GitHub 预发布。当你想在下一个稳定版之前拿到修复时很有用,但它们可能出现回归。Homebrew、mise 和 Nix 安装不使用预览通道。
 
-Windows 测试版构建目前仅限预览通道。在稳定的 Windows 发布可用之前,Windows 上的 `herdr channel set stable` 会被拒绝。
-
 默认情况下,`herdr update` 安装新二进制文件,并不打扰兼容的运行中会话。如果某次更新改变了 Herdr 的客户端/服务器协议,Herdr 会在安装后询问是否停止旧服务器。要使用新版本,请停止旧服务器。停止会退出窗格进程。对于默认会话,运行 `herdr server stop`,再运行 `herdr`。对于命名会话,运行 `herdr session stop <name>`,再运行 `herdr session attach <name>`。
 
 要对受支持的运行中会话启用实验性的实时服务器交接,运行:
@@ -148,4 +132,4 @@ herdr update --handoff
 
 ## 系统要求
 
-Herdr 稳定版支持 Linux 和 macOS。Windows 原生构建是仅限预览版的测试版发布;受支持的工作流和已知限制见 [Windows 测试版](/zh-cn/docs/windows-beta/)。
+Herdr 稳定版支持 Linux 和 macOS。

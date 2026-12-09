@@ -97,19 +97,6 @@ pub fn init(b: *std.Build, appVersion: []const u8, libVersion: []const u8) !Conf
             result = genericMacOSTarget(b, result.query.cpu_arch);
         }
 
-        // On Windows, default to the MSVC ABI so that produced COFF
-        // objects (including compiler_rt) are compatible with the MSVC
-        // linker. Zig defaults to the GNU ABI which produces objects
-        // with invalid COMDAT sections that MSVC rejects (LNK1143).
-        // Only override when no explicit ABI was requested.
-        if (result.result.os.tag == .windows and
-            result.query.abi == null)
-        {
-            var query = result.query;
-            query.abi = .msvc;
-            result = b.resolveTargetQuery(query);
-        }
-
         // On wasm, default to enabling the simd128 feature. Every
         // browser engine has supported it since 2023 or earlier
         // (Chrome 91, Firefox 89, Safari 16.4) and it is a large
@@ -506,7 +493,6 @@ pub fn init(b: *std.Build, appVersion: []const u8, libVersion: []const u8) !Conf
         "emit-terminfo",
         "Install Ghostty terminfo source file",
     ) orelse switch (target.result.os.tag) {
-        .windows => true,
         else => switch (optimize) {
             .Debug => true,
             .ReleaseSafe, .ReleaseFast, .ReleaseSmall => false,

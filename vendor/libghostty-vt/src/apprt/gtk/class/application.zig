@@ -2214,8 +2214,6 @@ pub const Application = extern struct {
     pub fn openUrlFallback(self: *Application, kind: apprt.action.OpenUrl.Kind, url: []const u8) void {
         _ = self;
         // Fallback to the minimal cross-platform way of opening a URL.
-        // This is always a safe fallback and enables for example Windows
-        // to open URLs (GTK on Windows via WSL is a thing).
         internal_os.open(
             kind,
             url,

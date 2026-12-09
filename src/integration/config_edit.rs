@@ -3,9 +3,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
-use super::command::{hook_command, legacy_bash_hook_command};
-#[cfg(windows)]
-use super::file_ops::legacy_bash_hook_path;
+use super::command::hook_command;
 use super::{
     HERMES_PLUGIN_INSTALL_NAME, KIMI_CONFIG_BLOCK_BEGIN, KIMI_CONFIG_BLOCK_END, KIMI_HOOK_EVENTS,
 };
@@ -187,11 +185,7 @@ pub(crate) fn ensure_direct_command_hook(
 }
 
 pub(crate) fn direct_command_field() -> &'static str {
-    if cfg!(windows) {
-        "powershell"
-    } else {
-        "bash"
-    }
+    "bash"
 }
 
 pub(crate) fn is_matching_direct_command_entry(entry: &Value, command: &str) -> bool {
@@ -345,11 +339,7 @@ pub(crate) fn remove_hook_commands(
     hook_path: &Path,
     action: Option<&str>,
 ) -> io::Result<bool> {
-    let mut removed = false;
-    for command in hook_command_variants(hook_path, action) {
-        removed |= remove_command_hook(hooks, event, &command)?;
-    }
-    Ok(removed)
+    remove_command_hook(hooks, event, &hook_command(hook_path, action))
 }
 
 pub(crate) fn remove_direct_hook_commands(
@@ -358,32 +348,7 @@ pub(crate) fn remove_direct_hook_commands(
     hook_path: &Path,
     action: Option<&str>,
 ) -> io::Result<bool> {
-    let mut removed = false;
-    for command in hook_command_variants(hook_path, action) {
-        removed |= remove_direct_command_hook(hooks, event, &command)?;
-    }
-    Ok(removed)
-}
-
-pub(crate) fn hook_command_variants(hook_path: &Path, action: Option<&str>) -> Vec<String> {
-    let mut commands = vec![hook_command(hook_path, action)];
-    push_unique_command(&mut commands, legacy_bash_hook_command(hook_path, action));
-
-    #[cfg(windows)]
-    {
-        push_unique_command(
-            &mut commands,
-            legacy_bash_hook_command(&legacy_bash_hook_path(hook_path), action),
-        );
-    }
-
-    commands
-}
-
-pub(crate) fn push_unique_command(commands: &mut Vec<String>, command: String) {
-    if !commands.iter().any(|existing| existing == &command) {
-        commands.push(command);
-    }
+    remove_direct_command_hook(hooks, event, &hook_command(hook_path, action))
 }
 
 pub(crate) fn is_matching_command_hook(hook: &Value, command: &str) -> bool {

@@ -22,14 +22,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use interprocess::local_socket::traits::Listener as _;
-#[cfg(windows)]
-use interprocess::local_socket::traits::Stream as _;
 #[cfg(unix)]
 use interprocess::local_socket::ListenerNonblockingMode;
 use ratatui::layout::Rect;
 use tokio::sync::mpsc;
-#[cfg(windows)]
-use tracing::error;
 use tracing::{debug, info, warn};
 
 use base64::Engine;
@@ -194,7 +190,6 @@ pub struct HeadlessServer {
     #[cfg(unix)]
     api_tx: Option<api::ApiRequestSender>,
     // Kept on every platform so dropping HeadlessServer owns API server shutdown.
-    #[cfg_attr(windows, allow(dead_code))]
     api_server: Option<api::ServerHandle>,
     #[cfg(unix)]
     client_listener: LocalListener,
@@ -262,54 +257,6 @@ pub struct HeadlessServer {
     server_event_tx: mpsc::Sender<ServerEvent>,
 }
 
-#[cfg(windows)]
-fn spawn_windows_client_accept_thread(
-    listener: LocalListener,
-    should_quit: Arc<AtomicBool>,
-    server_event_tx: mpsc::Sender<ServerEvent>,
-) -> io::Result<std::thread::JoinHandle<()>> {
-    crate::thread_spawn::spawn_named("herdr-client-accept", move || {
-        let mut next_client_id = 1_u64;
-        while !should_quit.load(Ordering::Acquire) {
-            let stream = match listener.accept() {
-                Ok(stream) => stream,
-                Err(err) => {
-                    if should_quit.load(Ordering::Acquire) {
-                        break;
-                    }
-                    error!(err = %err, "client listener accept failed");
-                    std::thread::sleep(Duration::from_millis(50));
-                    continue;
-                }
-            };
-
-            let client_id = next_client_id;
-            next_client_id = next_client_id.saturating_add(1);
-
-            if let Err(err) = stream.set_nonblocking(true) {
-                warn!(err = %err, "failed to set client stream nonblocking");
-                continue;
-            }
-
-            let should_quit = should_quit.clone();
-            let server_event_tx = server_event_tx.clone();
-            let spawned = crate::thread_spawn::spawn_named("herdr-client-conn", move || {
-                if let Err(err) = crate::server::client_transport::handle_client_handshake(
-                    stream,
-                    client_id,
-                    &server_event_tx,
-                    &should_quit,
-                ) {
-                    debug!(client_id, err = %err, "client handshake failed");
-                }
-            });
-            if let Err(err) = spawned {
-                warn!(client_id, err = %err, "failed to spawn client connection thread; dropping connection");
-            }
-        }
-    })
-}
-
 impl HeadlessServer {
     /// Creates and starts the headless server.
     ///
@@ -339,15 +286,11 @@ impl HeadlessServer {
 
         // Channel for server events from client threads.
         let (server_event_tx, server_event_rx) = mpsc::channel(64);
-        #[cfg(windows)]
-        spawn_windows_client_accept_thread(listener, should_quit.clone(), server_event_tx.clone())?;
 
         let server_keybindings = app_keybindings(&app);
         let headless_size = app.state.headless_size;
         let (server_config_diagnostic, server_config_diagnostic_without_keybindings) =
             server_config_diagnostic_summaries(config_diagnostics);
-        #[cfg(not(unix))]
-        let _ = api_tx;
         Ok(Self {
             app,
             #[cfg(unix)]
@@ -1052,13 +995,6 @@ impl HeadlessServer {
             &self.should_quit,
             &self.server_event_tx,
         )
-    }
-
-    /// Windows named-pipe clients can block in connect unless the server has a
-    /// pending blocking accept. The dedicated accept thread handles that path.
-    #[cfg(windows)]
-    fn accept_client_connections(&mut self) -> io::Result<()> {
-        Ok(())
     }
 
     /// Drains server events from the dedicated channel.

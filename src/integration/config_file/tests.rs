@@ -24,11 +24,8 @@ impl Drop for Directory {
     }
 }
 
-// Windows existing files have separate native backup/recovery coverage.
 #[cfg(unix)]
 const ATOMIC_CASES: &[bool] = &[false, true];
-#[cfg(windows)]
-const ATOMIC_CASES: &[bool] = &[false];
 
 #[test]
 fn config_publication_keeps_old_content_until_commit() {
@@ -115,7 +112,6 @@ fn symlink_chains_and_dangling_targets_preserve_links() {
     if !symlink_file(&target, &intermediate) {
         return;
     }
-    // A Windows reparse target needs native separators, unlike ordinary Win32 paths.
     let relative_target = Path::new("other").join("link");
     assert!(symlink_file(&relative_target, &entry));
     let original_intermediate = fs::read_link(&intermediate).unwrap();

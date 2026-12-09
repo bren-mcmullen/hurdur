@@ -19,6 +19,15 @@ const snapshotRoot = resolve(repoRoot, 'docs/preview/website');
 const manifestPath = resolve(repoRoot, 'distribution/preview.json');
 const fullShaPattern = /^[0-9a-f]{40}$/;
 
+function previewSource(commit, build) {
+  if (build?.docs_tree === undefined) return [commit, sourceRoot];
+  const tree = build.docs_tree;
+  if (typeof tree !== 'string' || !fullShaPattern.test(tree) || git(['cat-file', '-t', tree]).trim() !== 'tree') {
+    throw new Error('invalid fork preview documentation tree');
+  }
+  return [tree, '.'];
+}
+
 export async function snapshotPreview(ref) {
   const commit = resolveCommit(git, ref);
   if (!gitPathExists(git, commit, `${sourceRoot}/src/content/docs`)) {
@@ -27,7 +36,15 @@ export async function snapshotPreview(ref) {
   if (!gitPathExists(git, commit, `${sourceRoot}/src/data/config-reference.json`)) {
     throw new Error(`${commit} does not contain the staged config reference`);
   }
-  await extractGitTree(git, commit, sourceRoot, snapshotRoot);
+  let manifest;
+  try {
+    manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const build = manifest?.builds?.[manifest.build_id];
+  const [refTree, root] = previewSource(commit, build?.commit === commit ? build : undefined);
+  await extractGitTree(git, refTree, root, snapshotRoot);
   process.stdout.write(`snapshotted preview documentation from ${commit}\n`);
 }
 
@@ -53,7 +70,8 @@ export async function checkPreview() {
   if (!gitPathExists(git, manifest.commit, `${sourceRoot}/src/data/config-reference.json`)) {
     throw new Error(`${manifest.commit} does not contain the staged config reference`);
   }
-  await compareGitTree(git, manifest.commit, sourceRoot, snapshotRoot);
+  const [refTree, root] = previewSource(manifest.commit, build);
+  await compareGitTree(git, refTree, root, snapshotRoot);
   process.stdout.write(`validated preview documentation snapshot ${manifest.commit}\n`);
 }
 

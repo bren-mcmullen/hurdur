@@ -677,20 +677,6 @@ fn parse_file_uri_cwd(uri: &str) -> Option<PathBuf> {
     };
     let path = percent_decode_utf8(path)?;
 
-    #[cfg(windows)]
-    {
-        let mut path = path;
-        if path.len() >= 3
-            && path.as_bytes()[0] == b'/'
-            && path.as_bytes()[2] == b':'
-            && path.as_bytes()[1].is_ascii_alphabetic()
-        {
-            path.remove(0);
-        }
-        Some(PathBuf::from(path.replace('/', "\\")))
-    }
-
-    #[cfg(not(windows))]
     Some(PathBuf::from(path))
 }
 
@@ -989,12 +975,12 @@ mod tests {
             Some(std::path::PathBuf::from("/tmp/herdr repo"))
         );
         assert_eq!(
-            parse_reported_cwd(b"C:\\Users\\herdr\\src\\herdr"),
-            Some(std::path::PathBuf::from("C:\\Users\\herdr\\src\\herdr"))
+            parse_reported_cwd(b"/home/herdr/src/herdr"),
+            Some(std::path::PathBuf::from("/home/herdr/src/herdr"))
         );
         assert_eq!(
-            parse_reported_cwd(b"\"C:\\my proj\""),
-            Some(std::path::PathBuf::from("C:\\my proj"))
+            parse_reported_cwd(b"\"/tmp/my proj\""),
+            Some(std::path::PathBuf::from("/tmp/my proj"))
         );
     }
 

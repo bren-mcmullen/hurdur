@@ -9067,12 +9067,18 @@
           "type": "string"
         },
         "PluginPlatform": {
-          "enum": [
-            "linux",
-            "macos",
-            "windows"
-          ],
-          "type": "string"
+          "anyOf": [
+            {
+              "enum": [
+                "linux",
+                "macos"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "string"
+            }
+          ]
         },
         "PluginSourceInfo": {
           "properties": {

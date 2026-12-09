@@ -620,7 +620,7 @@
 /* #undef HAVE_WEAK_SYMBOLS */
 
 /* Define to 1 if <locale.h> defines the _locale_t type. */
-/* #undef HAVE_WINDOWS_LOCALE_T */
+
 
 /* Define if you have the 'wint_t' type. */
 #define HAVE_WINT_T 1
@@ -804,9 +804,6 @@
 /* #undef MBRTOWC_STORES_INCOMPLETE_BUG */
 
 /* Use GNU style printf and scanf.  */
-#ifndef __USE_MINGW_ANSI_STDIO
-#define __USE_MINGW_ANSI_STDIO 1
-#endif
 
 /* Define to 1 on musl libc. */
 /* #undef MUSL_LIBC */
@@ -1062,8 +1059,8 @@
 /* # undef _XOPEN_SOURCE */
 #endif
 
-/* Define if the native Windows multithreading API can be used. */
-/* #undef USE_WINDOWS_THREADS */
+
+
 
 /* Version number of package */
 #define VERSION "0.24"
@@ -1088,15 +1085,7 @@
 #endif
 #endif
 
-/* True if the compiler says it groks GNU C version MAJOR.MINOR.
-    Except that
-      - clang groks GNU C 4.2, even on Windows, where it does not define
-        __GNUC__.
-      - The OpenMandriva-modified clang compiler pretends that it groks
-        GNU C version 13.1, but it doesn't: It does not support
-        __attribute__ ((__malloc__ (f, i))), nor does it support
-        __attribute__ ((__warning__ (message))) on a function redeclaration.
-      - Users can make clang lie as well, through the -fgnuc-version option.  */
+
 #if defined __GNUC__ && defined __GNUC_MINOR__ && !defined __clang__
 #define _GL_GNUC_PREREQ(major, minor) \
   ((major) < __GNUC__ + ((minor) <= __GNUC_MINOR__))
@@ -1118,18 +1107,7 @@
 
 /* The _Noreturn keyword of C11.  */
 #ifndef _Noreturn
-#if (defined __cplusplus &&                                                 \
-     ((201103 <= __cplusplus && !(__GNUC__ == 4 && __GNUC_MINOR__ == 7)) || \
-      (defined _MSC_VER && 1900 <= _MSC_VER)) &&                            \
-     0)
-/* [[noreturn]] is not practically usable, because with it the syntax
-     extern _Noreturn void func (...);
-   would not be valid; such a declaration would only be valid with 'extern'
-   and '_Noreturn' swapped, or without the 'extern' keyword.  However, some
-   AIX system header files and several gnulib header files use precisely
-   this syntax with 'extern'.  */
-#define _Noreturn [[noreturn]]
-#elif (defined __clang__ && __clang_major__ < 16 && \
+#if   (defined __clang__ && __clang_major__ < 16 && \
        defined _GL_WORK_AROUND_LLVM_BUG_59792)
 /* Compile with -D_GL_WORK_AROUND_LLVM_BUG_59792 to work around
    that rare LLVM bug, though you may get many false-alarm warnings.  */
@@ -1144,8 +1122,6 @@
 /* _Noreturn works as-is.  */
 #elif _GL_GNUC_PREREQ(2, 8) || defined __clang__ || 0x5110 <= __SUNPRO_C
 #define _Noreturn __attribute__((__noreturn__))
-#elif 1200 <= (defined _MSC_VER ? _MSC_VER : 0)
-#define _Noreturn __declspec(noreturn)
 #else
 #define _Noreturn
 #endif
@@ -1483,11 +1459,9 @@
 
 /* _GL_ATTRIBUTE_COLD declares that the function is rarely executed.  */
 /* Applies to: functions.  */
-/* Avoid __attribute__ ((cold)) on MinGW; see thread starting at
-   <https://lists.gnu.org/r/emacs-devel/2019-04/msg01152.html>.
-   Also, Oracle Studio 12.6 requires 'cold' not '__cold__'.  */
+
 #ifndef _GL_ATTRIBUTE_COLD
-#if _GL_HAS_ATTRIBUTE(cold) && !defined __MINGW32__
+#if _GL_HAS_ATTRIBUTE(cold)
 #ifndef __SUNPRO_C
 #define _GL_ATTRIBUTE_COLD __attribute__((__cold__))
 #else
@@ -2179,8 +2153,6 @@
 #define gl_locale_name _libintl_locale_name
 /* Symbols defined by gnulib module 'localename-unsafe'.  */
 #define gl_locale_name_canonicalize _libintl_locale_name_canonicalize
-#define gl_locale_name_from_win32_LANGID _libintl_locale_name_from_win32_LANGID
-#define gl_locale_name_from_win32_LCID _libintl_locale_name_from_win32_LCID
 #define gl_locale_name_thread_unsafe _libintl_locale_name_thread_unsafe
 #define gl_locale_name_posix_unsafe _libintl_locale_name_posix_unsafe
 #define gl_locale_name_environ _libintl_locale_name_environ
@@ -2252,28 +2224,10 @@
 #define asnwprintf _libintl_asnwprintf
 #define wprintf_parse _libintl_wprintf_parse
 #define vasnwprintf _libintl_vasnwprintf
-/* Symbols defined by gnulib module 'windows-mutex'.  */
-#define glwthread_mutex_init _libintl_glwthread_mutex_init
-#define glwthread_mutex_lock _libintl_glwthread_mutex_lock
-#define glwthread_mutex_trylock _libintl_glwthread_mutex_trylock
-#define glwthread_mutex_unlock _libintl_glwthread_mutex_unlock
-#define glwthread_mutex_destroy _libintl_glwthread_mutex_destroy
-/* Symbols defined by gnulib module 'windows-once'.  */
-#define glwthread_once _libintl_glwthread_once
-/* Symbols defined by gnulib module 'windows-recmutex'.  */
-#define glwthread_recmutex_init _libintl_glwthread_recmutex_init
-#define glwthread_recmutex_lock _libintl_glwthread_recmutex_lock
-#define glwthread_recmutex_trylock _libintl_glwthread_recmutex_trylock
-#define glwthread_recmutex_unlock _libintl_glwthread_recmutex_unlock
-#define glwthread_recmutex_destroy _libintl_glwthread_recmutex_destroy
-/* Symbols defined by gnulib module 'windows-rwlock'.  */
-#define glwthread_rwlock_init _libintl_glwthread_rwlock_init
-#define glwthread_rwlock_rdlock _libintl_glwthread_rwlock_rdlock
-#define glwthread_rwlock_wrlock _libintl_glwthread_rwlock_wrlock
-#define glwthread_rwlock_tryrdlock _libintl_glwthread_rwlock_tryrdlock
-#define glwthread_rwlock_trywrlock _libintl_glwthread_rwlock_trywrlock
-#define glwthread_rwlock_unlock _libintl_glwthread_rwlock_unlock
-#define glwthread_rwlock_destroy _libintl_glwthread_rwlock_destroy
+
+
+
+
 /* Symbols defined by gnulib module 'xsize'.  */
 #define xmax _libintl_xmax
 #define xsum _libintl_xsum
@@ -2336,17 +2290,8 @@
 /* Tweak gnulib code according to the needs of this library.  */
 #define IN_LIBINTL 1
 
-/* On Windows, variables that may be in a DLL must be marked specially.
-   The symbols marked with DLL_VARIABLE should be exported if and only if the
-   object file gets included in a DLL.  Libtool, on Windows platforms, defines
-   the C macro DLL_EXPORT (together with PIC) when compiling for a shared
-   library (called DLL under Windows) and does not define it when compiling
-   an object file meant to be linked statically into some executable.  */
-#if (defined _MSC_VER && defined DLL_EXPORT) && !defined IN_RELOCWRAPPER
-#define DLL_VARIABLE __declspec(dllimport)
-#else
+
 #define DLL_VARIABLE
-#endif
 
 /* Extra OS/2 (emx+gcc) defines.  */
 #if defined __EMX__ && !defined __KLIBC__

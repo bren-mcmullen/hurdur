@@ -25,8 +25,7 @@ Herdr を呼び出します。
 プラグイン API です: [CLI リファレンス](/ja/docs/cli-reference/)のすべてのコマンドを
 プラグインから使えます。自分で `herdr ...` として実行できるものは、プラグインも
 実行できます。ほとんどのプラグインは、実行中の Herdr バイナリを指す
-`HERDR_BIN_PATH` を通じて Herdr を呼び出すべきです。これにより、Unix ソケットと
-Windows 名前付きパイプの両方でプラグインの移植性が保たれます。生の JSON リクエストを
+`HERDR_BIN_PATH` を通じて Herdr を呼び出すべきです。生の JSON リクエストを
 自分で送りたいときは[ソケット API](/ja/docs/socket-api/)を使ってください。
 
 ランタイムでのアクション登録と、ターミナル以外のネイティブなプラグイン UI は
@@ -65,7 +64,7 @@ name = "Layout"
 version = "0.1.0"
 min_herdr_version = "0.7.0"
 description = "Apply project layouts"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[build]]
 command = ["npm", "ci"]
@@ -109,7 +108,7 @@ ASCII の英字、数字、コロン、アンダースコア、ハイフンが�
 使えません。各 id の種類はプラグイン内で一意でなければなりません。グローバルに
 一意な名前が必要なとき、Herdr はアクション id を `plugin.id.action` の形に修飾します。
 
-プラグインが動作する場所は `platforms = ["linux", "macos", "windows"]` で宣言します。
+プラグインが動作する場所は `platforms = ["linux", "macos"]` で宣言します。
 ビルドコマンド、アクション、イベントフック、ペイン、リンクハンドラーも独自の
 `platforms` を宣言でき、項目レベルの platforms はトップレベルのリストを
 上書きします。トップレベルの `platforms` がないローカルプラグインは警告付きで
@@ -136,7 +135,7 @@ name = "Workspace Tools"
 version = "0.1.0"
 min_herdr_version = "0.7.0"
 description = "Small workspace helpers"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[actions]]
 id = "list-workspaces"
@@ -162,7 +161,7 @@ process.exit(result.status ?? 1);
 ```
 
 この例は Node を使っていますが、プラグインに Node は必須ではありません。
-マニフェストは Bash、PowerShell、Python、Rust、Go、Lua、Bun など、ユーザーの
+マニフェストは Bash、Python、Rust、Go、Lua、Bun など、ユーザーの
 マシンで使える任意のコマンドを起動できます。
 
 ## インストールとリンク
@@ -251,11 +250,8 @@ GitHub からインストールされたプラグインのルートは管理さ�
 URL、リンクハンドラーのフィールドが含まれます。シェルプラグインは、よく使う id は
 個別の環境変数から読み、完全な形が必要ならコンテキスト JSON をパースできます。
 
-Node、PowerShell、Bash など別のランタイムから移植性を保って Herdr を呼び出す必要が
-あるときは `HERDR_BIN_PATH` を使ってください。`HERDR_SOCKET_PATH` の背後にある生の
-ソケットトランスポートは OS 固有です: Unix クライアントは Unix ソケットパスに、
-Windows クライアントは名前付きパイプに接続します。`HERDR_BIN_PATH` を通じた CLI
-呼び出しなら、そのトランスポートの違いを気にせずに済みます。利用可能なコマンドは
+Node、Bash など別のランタイムから移植性を保って Herdr を呼び出す必要が
+あるときは `HERDR_BIN_PATH` を使ってください。`HERDR_SOCKET_PATH` は Unix ドメインソケットを指します。利用可能なコマンドは
 [CLI リファレンス](/ja/docs/cli-reference/)、生のリクエスト形式は
 [ソケット API](/ja/docs/socket-api/)を参照してください。
 
@@ -270,11 +266,6 @@ Windows クライアントは名前付きパイプに接続します。`HERDR_BI
 通じて `pane.move`、`pane.swap`、`pane.resize`、`pane.zoom` といった標準のペイン
 API を呼び出せます。ペインがタブやワークスペースをまたいで移動しても、Herdr は
 プラグインペインの所有権を元のペインに結び付けたまま維持します。
-
-Windows では、ビルドコマンド、アクションコマンド、イベントコマンドは、素の
-コマンドが `PATH` にあれば `npm.cmd`、`bun.cmd`、`pnpm.cmd` のような一般的な
-`PATHEXT` shim を解決します。ペインコマンドは Herdr の通常の Windows ペイン
-ランチャーを使うため、引き続き有効な Windows の argv コマンドでなければなりません。
 
 ## キーバインド
 

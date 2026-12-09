@@ -62,7 +62,6 @@ pub const URL = opaque {
 
 pub const URLPathStyle = enum(c_int) {
     posix = c.kCFURLPOSIXPathStyle,
-    windows = c.kCFURLWindowsPathStyle,
 };
 
 test {

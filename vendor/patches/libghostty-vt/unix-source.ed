@@ -1,0 +1,1658 @@
+@@ cc3f3a24d10ac69dadcf06df95a4ee29f5d72e1ef6a1a1db1527b0a6d8b30360 f96b53ba8a5003e823ecad8d053f82d07f182477a728779320ab495a799b4157 .gitattributes
+31,32d
+@@ 4decdbdde4744792bda78745df8454bb8fafaaa8f0c079de4a46333a78111dd0 b87eadbeff55a61573749c388786aaa24fff40c76effc640b0097603a18cd645 .github/workflows/test.yml
+1710,1724d
+938,972d
+619,621d
+315,342d
+122d
+102,103d
+92d
+@@ 569967dc711f42b441ef7ef5dbaa206b9a5b4459562a7a0af1daaa7b0f409b99 1962725f7639deee62f8b3480c0450a9c31f77a1aacfcc15d512910f387b5d6a CMakeLists.txt
+363,367c
+    if(_GVT_ZIG_TARGET MATCHES "darwin|macos")
+.
+349,353d
+313,317c
+    if(_GVT_ZIG_TARGET MATCHES "darwin|macos")
+.
+209,224c
+install(FILES "${GHOSTTY_VT_SHARED_LIBRARY}" TYPE LIB)
+# Install symlinks
+install(CODE "
+    execute_process(COMMAND \${CMAKE_COMMAND} -E create_symlink
+        \"${GHOSTTY_VT_REALNAME}\"
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/${GHOSTTY_VT_SONAME}\")
+    execute_process(COMMAND \${CMAKE_COMMAND} -E create_symlink
+        \"${GHOSTTY_VT_SONAME}\"
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/${GHOSTTY_VT_LIBNAME}\")
+")
+.
+194,201d
+184,185c
+
+.
+167,170d
+124,130c
+
+set(GHOSTTY_VT_STATIC_REALNAME "libghostty-vt.a")
+.
+117,121c
+set(GHOSTTY_VT_SHARED_LIBRARY "${ZIG_OUT_DIR}/lib/${GHOSTTY_VT_REALNAME}")
+.
+107,110d
+@@ 5308d2f58b44262eae03c228278edbf8f97dccb04137f169c41b40a73e7e1ec0 491577d3e778a4d07c788dfd9ad80b185d3bffd34d71f614de69a50f2fe61e25 README.md
+158c
+is compatible for macOS, Linux, and WebAssembly. The functionality
+.
+@@ 79bf0b7c666fcda167483118dc6fbb4c266f65a18b4bfa8c8988bd2bdd71d2cf 381c11d66b15523d0e957f32de0d1be348466499fb6d05458c4c7a39d10d28e6 build.zig
+232,235c
+            {
+.
+169,175c
+        const static_lib_name = "libghostty-vt.a";
+.
+@@ f7161d2d0682babbaa35c4c0d9b60c7c407149abcbf50900250511f2b2228f8c 194e36c369ddd60528d5d28480b70dbc448473f942e532c562b46c53b4a936be dist/cmake/GhosttyZigCompiler.cmake
+66,69c
+    if(_GZC_ZIG_TARGET MATCHES "linux")
+.
+47,59c
+    set(_cc "${CMAKE_CURRENT_BINARY_DIR}/zig-cc")
+    set(_cxx "${CMAKE_CURRENT_BINARY_DIR}/zig-c++")
+    file(WRITE "${_cc}" "#!/bin/sh\nexec \"${_GZC_ZIG}\" cc -target ${_GZC_ZIG_TARGET} \"$@\"\n")
+    file(WRITE "${_cxx}" "#!/bin/sh\nexec \"${_GZC_ZIG}\" c++ -target ${_GZC_ZIG_TARGET} \"$@\"\n")
+    file(CHMOD "${_cc}" "${_cxx}"
+        PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+.
+10c
+#   CMAKE_SYSTEM_NAME
+.
+5c
+# wrapper scripts and sets the
+.
+@@ 48463e84bbdb1000820efedded2f3fc4741127bb26657aa2ea2eeb8fbbbe926a dacb4b71d734abfd91fb2f4de4b8766d1d90411c196064af4e34a09c1e9e723d dist/cmake/README.md
+78,79c
+the cross target. It creates shell wrapper scripts and configures `CMAKE_C_COMPILER`, `CMAKE_CXX_COMPILER`, and
+.
+@@ 3578340cc5c47abf31654cd5ae7716b729f675582ee38611744a50bb518f3f35 6c88880a60c2d2928fdd6fbac636de6e71b6d2a98b61d692235202e5fc10b9a6 dist/cmake/ghostty-vt-config.cmake.in
+56,60d
+32,35d
+11,15c
+    set(_ghostty_vt_shared_location "${_ghostty_vt_libdir}/@GHOSTTY_VT_REALNAME@")
+.
+@@ de852e83da67af1bd6b1ebcfab1b3ac3fd7d0fddacc85d95d1d0d9d2c6a72b29 ff834c2335b51eee2f1dbd2f88f18606e84666c7c55041f2e3b4d2f6d92da1e9 include/ghostty.h
+44,49d
+35,40c
+// Define GHOSTTY_STATIC before including this header for static builds.
+.
+28d
+23,26d
+@@ 7cb27e69a89d30368638c5c6e7f233bd73f203ddaec38ecf23899760994c83f6 6d256490730671205cd24fe0b0d8947059c32eda5c1507c4a7bd29b2c926a863 include/ghostty/vt/allocator.h
+242,243c
+ * consumer's C runtime, calling the standard C free() on memory
+.
+62,63c
+ *   from the consumer's C runtime, so calling the standard C
+.
+@@ 0eb11bfab67b887f4b409557b396a5da6ea17e9e62d92b97a38e723b46db635d 3f9130d1110a8ebd28b621a5552fea54349792b5d3208d864ef0b026ee68ce6b include/ghostty/vt/key/event.h
+65c
+/** Super/Command key is pressed */
+.
+@@ 5ae31311e2d988a0d77dc5d67c242f08378cb8409689ce46ebb44184e307d2bb aa053586e36793e0ef73ae6d0464c0ee2feabdc5a6723825580003d49b0b3f48 include/ghostty/vt/sys.h
+191c
+     * platform (getrandom or arc4random_buf).
+.
+@@ 6c30315aa292971c5863b90ace46d241682f8baac2fe9244acb785b0c883020e 2141faf67d9b9069354140c9b49c13514f23541d114c7b404337465dca938959 include/ghostty/vt/types.h
+67,68c
+#if defined(__cplusplus) &&  (__cplusplus >= 201103L || (0 && 0 >= 1700))
+.
+23,28d
+14,19c
+// Define GHOSTTY_STATIC before including this header for static builds.
+.
+@@ edfd0af18a5025b49e950aba184c4fe8e9e19aa1fc46733a4c262bda96198c8a 0ea885628a3625d79bc51846a809afac7ae27c17f30ae9407287f1d58ed0e97c pkg/android-ndk/build.zig
+190d
+146c
+                .linux => "Android/Sdk",
+.
+139c
+        "HOME",
+.
+103c
+        const libc_path = wf.add("libc.txt", stream.written());
+.
+93,100c
+        const libc: std.zig.LibCInstallation = .{
+            .include_dir = include_dir,
+            .sys_include_dir = sys_include_dir,
+            .crt_dir = c_runtime_dir,
+        };
+        var stream: std.Io.Writer.Allocating = .init(b.allocator);
+        defer stream.deinit();
+        try libc.render(&stream.writer);
+.
+@@ d066601a1f7f060a25f8ab61ad1c07f7c17b924a41cd72baa5a3aa92cfaa71d6 38645859b3eddd942ac32f5ab68c5ec1d64acf6b3f4aba4b63e9719e70235c1f pkg/apple-sdk/build.zig
+136,144c
+        const path = wf.add("libc.txt", stream.written());
+.
+134a
+        const libc: std.zig.LibCInstallation = .{ .include_dir = include_dir, .sys_include_dir = include_dir };
+        var stream: std.Io.Writer.Allocating = .init(b.allocator);
+        defer stream.deinit();
+        try libc.render(&stream.writer);
+.
+@@ 6728d3b04f4b456afaec12d6d3f4399a729401cbd673181f9fbc75080681e470 b62180aa1b3c80bf4d339ea3bc1504b962b6b60e91b21e79c5a9d75486867fea pkg/dcimgui/build.zig
+73,77c
+    {
+.
+61,66d
+26,31c
+            .link_libcpp = true,
+.
+@@ 79d63af5b8b4591fd60265e0540cc159b8f4c3d4756891793f221cbf69ae3cdf a9dc6830811857cf34529954ad8a0a1acea004456a297e6ec9eb9fae965e1dfe pkg/dcimgui/main.zig
+66d
+58,59d
+@@ 9bc31e7cea2af90ec3bddbc9e2c805394e27f66c33775053df6405bbcd10c597 6f095681263deebfffc2be2b3ca59a3371a81aa01e3e1614d707c49f63176e7c pkg/fontconfig/build.zig
+291,296d
+214,220d
+212c
+    {
+.
+124c
+    {
+.
+56c
+    ) orelse (true);
+.
+@@ 728c129c75fe9b20b879b1effae78346d44bdc5b5bcac13b6edeb0c5642592c4 4b89f0178d5f2b1ce201e112f3ba5b51511ef13e8a9f90e9aec753b0d104f2e4 pkg/fontconfig/override/src/fcint.h
+976d
+973d
+722d
+664,681d
+92d
+79,88d
+77d
+71,74d
+@@ 8136eda03d57bf01546366beaf6d79ace6f97ee74702e33b026a4376ac48eb4a 7e4e7a584f00897aa3c6b82d3a7472998c95636b1a5d8b7f4f72e79ddc2ebf3c pkg/freetype/build.zig
+150,158d
+140,143d
+89c
+    {
+.
+@@ 5d58ccdb8b8fe6a7381617f6e8f474ccc5be9c35230b0a7b893e2cae701b7d11 da827a3696932096f54f394e8ce134c908fc398055f89d3d9af613a7fe11c8af pkg/glslang/build.zig
+147,154d
+141c
+        {
+.
+73,75d
+51,56c
+            .link_libcpp = true,
+.
+@@ 8de5a65763ac326868c56e058e60203e0849f4bc647b3c2e806434b743b39566 bfe1195157288b4099df4f43d480f781562593b1399f95c2bce2a130831f10a1 pkg/harfbuzz/build.zig
+270,279c
+            {
+.
+136,141d
+131,134c
+    {
+.
+110,115c
+            .link_libcpp = true,
+.
+@@ 055f1018030cd39282db11b420daad35d346d52250a08ff35a00a33707df5d1a db941819139c9af11f4a92c64d69f5b8d3f6b08a77159c36f08edb53d462ec43 pkg/highway/build.zig
+101,107d
+97c
+    {
+.
+@@ 06a041149c20696b44a6a5256f5dbbc95d5e79a7ee5fd8a3e66b1d13674f03db 60d0bd67c0b880f93cd73227996971a8390baa71268c5b4796425e536e14ca2b pkg/libintl/build.zig
+3,5d
+@@ 00ec8d3fdd1b65c88739a1fbbfcd1d8dfbbf4b81c525cdcf51c16388004e01d3 d0a1e4b2a79edb92cacb3b2f735588fcd23ce46a462e8f5a91572bb0ce437a9e pkg/libintl/config.h
+2349d
+2339,2347c
+
+.
+2255,2276c
+
+
+
+
+.
+2182,2183d
+1490c
+#if _GL_HAS_ATTRIBUTE(cold)
+.
+1486,1488c
+
+.
+1147,1148d
+1121,1132c
+#if   (defined __clang__ && __clang_major__ < 16 && \
+.
+1091,1099c
+
+.
+1067a
+
+
+.
+1065,1066d
+807,809d
+624a
+
+.
+623d
+@@ 311c1dc1e6727196f575e9eae44f440b45c955af2f8fe48b2c665820fa0d9393 de89b4b2f7dbda577bd8abf559815f77f28a9139e46c9162e71302b6bb6965d2 pkg/libintl/libintl.h
+1145d
+1123d
+1092,1093c
+#if (defined __APPLE__ && defined __MACH__)
+.
+998,999c
+#if (defined _INTL_REDIRECT_MACROS) &&  defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+992c
+#if defined _INTL_REDIRECT_MACROS
+.
+978c
+#if defined _INTL_REDIRECT_INLINE
+.
+971,972c
+#if (defined _INTL_REDIRECT_MACROS) &&  defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+965c
+#if defined _INTL_REDIRECT_MACROS
+.
+946c
+#if defined _INTL_REDIRECT_INLINE
+.
+938,939c
+#if (defined _INTL_REDIRECT_MACROS) &&  defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+932c
+#if defined _INTL_REDIRECT_MACROS
+.
+921c
+#if defined _INTL_REDIRECT_INLINE
+.
+914,915c
+#if (defined _INTL_REDIRECT_MACROS) &&  defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+908c
+#if defined _INTL_REDIRECT_MACROS
+.
+893c
+#if defined _INTL_REDIRECT_INLINE
+.
+885,886c
+#if (defined _INTL_REDIRECT_MACROS) &&  defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+879c
+#if defined _INTL_REDIRECT_MACROS
+.
+866c
+#if defined _INTL_REDIRECT_INLINE
+.
+859,860c
+#if (defined _INTL_REDIRECT_MACROS) &&  defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+853c
+#if defined _INTL_REDIRECT_MACROS
+.
+835c
+#if defined _INTL_REDIRECT_INLINE
+.
+822,823c
+#if (defined _INTL_REDIRECT_MACROS) &&  defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+816c
+#if defined _INTL_REDIRECT_MACROS
+.
+802c
+#if defined _INTL_REDIRECT_INLINE
+.
+792,793c
+#if (defined _INTL_REDIRECT_MACROS) &&  defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+786c
+#if defined _INTL_REDIRECT_MACROS
+.
+767c
+#if defined _INTL_REDIRECT_INLINE
+.
+752,753c
+#if (defined _INTL_REDIRECT_MACROS) &&  defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+745c
+#if defined _INTL_REDIRECT_MACROS
+.
+730c
+#if defined _INTL_REDIRECT_INLINE
+.
+720,721c
+#if (defined _INTL_REDIRECT_MACROS) &&  defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+714c
+#if defined _INTL_REDIRECT_MACROS
+.
+694c
+#if defined _INTL_REDIRECT_INLINE
+.
+680,682c
+#if (defined _INTL_REDIRECT_MACROS) && defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+674c
+#if defined _INTL_REDIRECT_MACROS
+.
+660c
+#if defined _INTL_REDIRECT_INLINE
+.
+649,651c
+#if (defined _INTL_REDIRECT_MACROS) && defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+643c
+#if defined _INTL_REDIRECT_MACROS
+.
+624c
+#if defined _INTL_REDIRECT_INLINE
+.
+612,614c
+#if (defined _INTL_REDIRECT_MACROS) && defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+606c
+#if defined _INTL_REDIRECT_MACROS
+.
+593c
+#if defined _INTL_REDIRECT_INLINE
+.
+582,584c
+#if (defined _INTL_REDIRECT_MACROS) && defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+565,575c
+#if defined __NetBSD__ || defined __BEOS__
+
+.
+563c
+#if defined _INTL_REDIRECT_MACROS
+.
+546c
+#if defined _INTL_REDIRECT_INLINE
+.
+534,536c
+#if (defined _INTL_REDIRECT_MACROS) && defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+528c
+#if defined _INTL_REDIRECT_MACROS
+.
+514c
+#if defined _INTL_REDIRECT_INLINE
+.
+503,505c
+#if (defined _INTL_REDIRECT_MACROS) && defined __cplusplus && !defined _INTL_CXX_NO_CLOBBER_STD_NAMESPACE
+.
+497c
+#if defined _INTL_REDIRECT_MACROS
+.
+478c
+#if defined _INTL_REDIRECT_INLINE
+.
+470c
+#if (defined __STDC__ && __STDC__) || defined __cplusplus
+.
+401,422d
+123,126c
+#if defined __GNUC__ && __GNUC__ >= 2 && !(defined __APPLE_CC__ && __APPLE_CC__ > 1) && !(__GNUC__ == 2 && defined _AIX) && (defined __STDC__ || defined __cplusplus)
+.
+82,106d
+60,80d
+@@ 0590437cc1710fe4b3a75071c826cfae5679ce0e18b6d012012ed2e2c935e3d0 2d4284a123a0e07bbcfea12b86fab851de114988b85980a9c2361cd8fd3be617 pkg/libpng/build.zig
+56,61d
+@@ 368d37b7b390b8a5fe920ddafdaee60ef74264cac08959f93d80217d6b1304e0 612728fb37b2c9cc462508a6bea70920a7a69807bb02ca439c7c780594af45c6 pkg/libxml2/build.zig
+55c
+    {
+.
+44,45d
+21,31c
+    {
+.
+@@ 03c438f2d356632d521858e0def57cd39d4cbca2ed78f10e832021a57d7a3729 - pkg/libxml2/override/config/win32/config.h
+@@ 0d059fa7cf373867c52fb62e7697e45a29316ebf1456de171e586480d2baf9d1 7433b9ad159b3e6a65c27f61561a85ab58588451bb7cdf3a669f367bc862f4a7 pkg/macos/foundation/string.zig
+127d
+@@ e99a15749ef8c02db0d09a2357357093ba1e99968a85583146432c249a08af88 e0d9284912198914ffa11d5c682a53ddadc02d53e9bf9618cf86b85fdb188872 pkg/macos/foundation/url.zig
+65d
+@@ 4a608db63c86856296579dcc8a3fce71c532049eca5977c8b8e46339091e95c4 cb1e4978891962d0ea54ec89cddb8166d11933da132336304cc8d85d47455234 pkg/oniguruma/build.zig
+106,111d
+96c
+            .HAVE_UNISTD_H = true,
+.
+93,94c
+            .HAVE_SYS_TIMES_H = true,
+            .HAVE_SYS_TIME_H = true,
+.
+90,91c
+            .HAVE_ALLOCA_H = true,
+            .USE_CRNL_AS_LINE_TERMINATOR = false,
+.
+72d
+@@ 3ef33174bfe8f9bdec210c14e56869035b12cdab0dd99a1fe32cbd0401b19e5b 6870ed7fdc89096c846a5b05302b0bc49bd002a1a9b6f0343ff66050cdc0bbb3 pkg/sentry/build.zig
+95,102d
+73,83d
+69c
+        {
+.
+33,36d
+31c
+    {
+.
+@@ 0a1e4fdfc6225192cc143b1e9d281c2dcaa4c36719dc1278a1e7012c6ba66668 0ad3523f72956cc2aaf71c154b73c636056a493b4501e0ce4a945fbf4faf10a5 pkg/simdutf/build.zig
+66,71d
+55,63d
+18,23c
+            .link_libcpp = true,
+.
+@@ 38dc5481dc4b7eef95cea8056b84d940419288100f317ecaff683bd89f163263 ed546d432cab17d9931b34bc9f4308dec218f728b08f822477f8deb66abd92b2 pkg/simdutf/vendor/simdutf.cpp
+41316c
+
+.
+41229c
+
+.
+40983c
+
+.
+40861c
+
+.
+40772c
+
+.
+40458c
+
+.
+37456c
+
+.
+37369c
+
+.
+37124c
+
+.
+37002c
+
+.
+36913c
+
+.
+36599c
+
+.
+33310c
+
+.
+33188c
+
+.
+33099c
+
+.
+32646c
+
+.
+32559c
+
+.
+32189c
+
+.
+28327c
+
+.
+28205c
+
+.
+28116c
+
+.
+27463c
+
+.
+27376c
+
+.
+27102c
+
+.
+23409c
+
+.
+23287c
+
+.
+23198c
+
+.
+22742c
+
+.
+22655c
+
+.
+22283c
+
+.
+15152c
+
+.
+15030c
+
+.
+14941c
+
+.
+14581c
+
+.
+14494c
+
+.
+14167c
+
+.
+13809d
+13799,13804d
+13735d
+13729,13732d
+13701d
+13695,13698d
+13554d
+13544,13549d
+13480d
+13474,13477d
+13450d
+13444,13447d
+12876d
+12871,12874d
+12778d
+12772,12775d
+12770d
+12767d
+12744,12757d
+12742d
+12721d
+12714,12718d
+12700d
+12677,12690d
+12675d
+12669d
+12646,12659d
+12644d
+12608d
+12603,12606d
+12482d
+12472,12479d
+12058d
+12052,12055d
+11844d
+11839,11842d
+11309c
+  SIMDUTF_DISABLE_DEPRECATED_WARNING
+.
+10520d
+10518d
+9327c
+
+.
+7897c
+
+.
+6027d
+6020,6024d
+6018d
+5996c
+
+.
+4988d
+4982,4986d
+4978d
+4969,4974d
+4930,4940d
+4928d
+4908,4911d
+3928d
+3924,3926d
+3920d
+3911,3916d
+3839,3876d
+3837d
+3817,3820d
+3444,3452d
+3442d
+3433,3438d
+3431d
+3422,3427d
+3149,3193d
+3147d
+3123,3127d
+3065,3076d
+2796d
+2789,2793d
+2601d
+2598d
+2421d
+2414,2418d
+2323d
+2320d
+2317c
+
+.
+2309d
+2300,2306d
+2295d
+2285d
+2281d
+2131d
+2122,2128d
+2117d
+2081d
+2074,2078d
+1949,2000d
+1945,1947d
+1921d
+1913,1919d
+1893c
+
+.
+1742d
+1740d
+@@ d3501fc2143f0edc5c84e6bb013a7fdb8ccd95514f7fd0816669248e62676301 2331d7541f5010afb99fb35e67b461a8f8fd685f773be58e710dd4cfb3d73aa2 pkg/simdutf/vendor/simdutf.h
+1190d
+1184,1186d
+1163,1170c
+  #if   defined(HAVE_GCC_GET_CPUID) && defined(USE_GCC_GET_CPUID)
+.
+1114c
+#elif defined(__x86_64__) // x64
+.
+1108c
+#elif defined(__aarch64__)
+.
+1017,1019c
+#if   defined(HAVE_GCC_GET_CPUID) && defined(USE_GCC_GET_CPUID)
+.
+595d
+578,593d
+560,576d
+549d
+537d
+532,535d
+452,492d
+334d
+320,327d
+240c
+  #elif defined(__arm__)
+.
+238c
+  #if defined(__i386__)
+.
+172c
+#elif defined(__aarch64__)
+.
+170c
+#if (defined(__x86_64__))
+.
+163,168d
+142,161d
+106,107d
+76d
+73d
+20d
+16,18d
+@@ e599c10460d9a617948003bd1c11b3c087e1e4728d02b3c68112ed8a92c77152 134e39959896421fb563f3b33b89cc6e7b8746a422c66d56736f36d2300cb3e0 pkg/spirv-cross/build.zig
+58,63c
+            .link_libcpp = true,
+.
+@@ 6099ae1b69fc9d067a1a15fed7f4fe0dbf83e420410d5b0748e0c52aa5f72019 83da8cf12bb31f19766710601760d7f0735f92f4263a8350f477a4c2912a676c pkg/wuffs/build.zig
+75,83d
+69c
+        wuffs_c.addIncludePath(b.path("include"));
+.
+61c
+            .link_libc = false,
+.
+51,53d
+@@ 69846b6b17251936d69f08391d33929e00666cd46f8fdf7d85f1f73059bc57c0 d3bd6e9cbfab989ba6c882e63cc7a5073a935d4f6a83a27a6841f0187c7b6064 pkg/zlib/build.zig
+44,49d
+36,42c
+        {
+.
+@@ 4f3d9c2c8fcbe35d7fc8cec1b04f550b08b37e60265924b5d32677d4bc8536ae 0d35722717822b1537b3498c771e4edb57edbe1c880f301eeb2e420d7d4f0b28 src/Command.zig
+993,995d
+977,979c
+    if (builtin.os.tag == .macos) {
+.
+939,949c
+    var cmd: Command = .{
+.
+926,928c
+    {
+.
+888,898c
+    var cmd: Command = .{
+.
+840,849c
+    var cmd: Command = .{
+.
+821,829d
+806,814d
+786d
+761d
+736d
+711d
+686d
+579,652d
+487,507d
+305,437d
+173d
+115,117c
+pub const Exit = union(enum) {
+.
+102,106d
+27d
+@@ e49791b2f653e57b8de61c085b21cc8f75ad8d3fa287264e68229c4b03f6294f 739c1b090b6197e3ace495a220e8d3ac2c78a179cd83049f2e6230de11627558 src/Surface.zig
+5721d
+@@ c835193da263d2282914b168fc76f4e55c50fcc9d21e8f742740e64f6ea31ad1 8fbc543a697c92d9c4b97f4c5d147b7dbbdca15e65c9a98895f6d5ed6972b3ec src/apprt/gtk/class/application.zig
+2217,2218d
+@@ 0f2bbbb041abc53154f64420de61096b50de5f5b92101395513916c4b4c85b92 df7f8d19dd273f2d98cdd4143d64f57ad0a071cfd6b37884d6f4830da02fbbca src/apprt/gtk/class/surface.zig
+3422,3427d
+@@ 1bd035579a0549bb54ab498ce4455192549a6e3c9d34e3c517702c4cf00f8a01 111e5d4998bea39943448960d29986ecc7f8d0d23107e8cda54b6192a5c9f5cc src/apprt/gtk/winproto/wayland/protocols/vicinae-hotkey-v1.xml
+128c
+        keycode, X11 re-grabs per layout),
+.
+@@ 95e66e6cab0cb43202b96237edd06625278a5c51ff613770d8ba7a0578e7f2ae 7dd047ebb2629dd35839175817bf3d9cc475074981d4a3ddf5a92b4c506a6395 src/benchmark/Benchmark.zig
+144d
+137d
+@@ 11cb13a43a13b3e1597e3e3d6357b4f01a2ca6ff9766b8dc020b88a68f0005a9 c67912b5e030349445e4229172b5f3139589bf1cfffde0602571c151958c8b56 src/benchmark/CodepointWidth.zig
+109,113d
+@@ 31be7eee49915ea374e808982c0eb1d1c1bea972a313fb06a55286c3c0abcba0 f6495ee1850f50efd7f87be7beebcb17e478d7caf86821e82cd7f672e3aa2153 src/build/CombineArchivesStep.zig
+42,45c
+    const out_name = b.fmt("lib{s}-fat.a", .{name});
+.
+30,32d
+1,3d
+@@ e15abd51f767a70c92faac2bc8bf86fbb096db6680bca3de7388b9a4568fd739 e31d2fe06d4bd7645db0d38b8d38f0b9a0ca746a280a2450d94756fcf947cd9a src/build/Config.zig
+509d
+100,112d
+@@ b446c1fa9a4964837457fd0a9da2e2977019a4e47d9b6b01ddda52483df6a6e5 455fef687c4cb0a882f1144ff994cc4bb65d2eb576f121095935675e9d28ac5d src/build/GhosttyDist.zig
+191d
+@@ 242c78f6dab4e448055414242c813a7f415320c9e6256b3290cd29cec7c94ea8 ceb23f536090469cbf1e0aa5c6e5e705e30ab2d66ec7703a72bab2d079d76b58 src/build/GhosttyExe.zig
+44,50d
+@@ 66dbcc07a01d31803e5c45105f59a2bb95c2adc81f971dfffb50779b6c634da8 54880df75db40a5d9c24dd8c1b023e1d34b20d73776dd1b0ccc235de9accb88d src/build/GhosttyLib.zig
+295,299c
+fn staticLibraryName(_: std.Target.Os.Tag) []const u8 {
+    return "ghostty-internal.a";
+.
+288,292c
+fn sharedLibraryName(_: std.Target.Os.Tag) []const u8 {
+    return "ghostty-internal.so";
+.
+112,149d
+87,94d
+46,51d
+@@ cfaa8ecc23407128fab02c87ef67d9d36ec4c0e43274b359600014a38eb8c89f 6f6a097c271b8a6146dbea16e43f7585934470935e6a784b38447b9480948eb4 src/build/GhosttyLibVt.zig
+556,560c
+fn staticLibraryName(_: std.Target.Os.Tag) []const u8 {
+    return "libghostty-vt.a";
+.
+254,272d
+@@ 7b2bf11b237dfbad391cce70a3a7d917f0840667e608f50f1779a77d10dc233a 7567e71d9fd4881ef01700f8df54f749ae4cbf3cac54ad1e584455dcb0274a0d src/build/GhosttyResources.zig
+92,96c
+            mkdir_step.addArgs(&.{ "mkdir", "-p" });
+.
+56,58d
+31c
+    {
+.
+@@ 447c5e414458a29d38e260621e584118e77e02e692e05ffab08107e5ab4f03da 3fddba8206e546783edb23f70f527c0a28d324626ac8617a7b37f023161eb0b2 src/build/GhosttyZig.zig
+128,129c
+            b.systemIntegrationOption("simdutf", .{})) true else null,
+.
+@@ 77beeaeb4d78d58b52e47940fc00a4005356a0a560bb3810df326ccf806a7d5c ee30d367ff1f1fdadb38bd570ed3b38e25a0f56dde568b2e8190751c91634bbe src/build/SharedDeps.zig
+992,1005d
+968,971d
+492,498c
+    {
+.
+483,486c
+        .flags = &.{},
+.
+478,480d
+@@ fa00981b44ced538b3471ead3c1af9b1bb6ed482ba19d524a0285d8e9232a817 1eaff10ed927c3ffc902e4271cab701865d05a63258c8d158a11fa0ce232be8e src/build/combine_archives.zig
+4,8d
+@@ 2effb7a2d6631005a88b37a944c775667c3df91fc991ae1b85ea82097214d9f8 b32996fc0b0d327bd5ef35401546d367626b890782456ffdf09de52f4de3d9b8 src/build/framegen/main.c
+153c
+
+.
+104c
+
+.
+99c
+
+.
+58c
+
+.
+@@ d3d79f12c9d2ba12b7131661552cb3804170a81a7c5159f39bca5629797d1e8c e906b61e5bed24716657ca2c1f03e9c86235437f67364594d8ac405e76a0f165 src/build/mdgen/ghostty_1_footer.md
+35,38d
+12,16d
+@@ 4daf47796eeb2d4c1987f7b002d72660cd5d2a6d80edbb75984a4a9c928d98fb 7eecdbf80d5cb08649eae7ee9cda0a1b78f3cec093b0b810396f61af53473b78 src/build/mdgen/ghostty_5_footer.md
+27,30d
+12,16d
+@@ 656dc9562dd81cb638234082c53b1b3b709153ab47271648321bdf6e1f861891 5a5442e520008f4ff683755d6f5942d60631017fe0875c9fc79c78f1ae749ee7 src/cli/CommaSplitter.zig
+447,482d
+23,26c
+const escape_outside_quotes = true;
+.
+17,18d
+@@ c940827343b57e4b34952a089a163b36650d7b4b9f33dce1996ee62b456eb8e6 bc3cd64e2eaede33a3d6c170aad133d9faeb8e036b66ea177bdef86e8b5e0e78 src/cli/boo.zig
+182c
+        .macos, .linux, .freebsd => {},
+.
+@@ 6370118a14f8f01ad827102b6a310cfa3e6426741a34d049465b24cca3c77599 db40cf7660a36096fbb4903b1e13c7c4c1a3e31f5751380691aa522394e60e26 src/cli/edit_config.zig
+86,98d
+@@ e74ff0522daadbe6310231324f79f022b7223d21442b3412ebbd1dd735090b05 8fb76730c4e3927fd4bea1a7a761533c672614a39884ae4cba83aea29546c3c0 src/cli/list_colors.zig
+96,101d
+@@ aaa76cf552d77676ff59d72848e6f0edd5d4153df5e9dfe67112939bb2319587 7992d3a9b074e363b639d7aaf1653dc09970af17622e26fb9f17e8ff1f772bce src/cli/list_fonts.zig
+104,106d
+@@ c85f766eb116ec15d21ddebfb0b815ef38ab3cb2aa310bcd90f43fc66ba247ad f7dc384b214c1564262e2b7a89724f8512eabe5fed4ab947a781cd6ae6b5e716 src/cli/list_keybinds.zig
+242,247d
+@@ 33447ce0cef967efc0713e1a024c381bec20eb3afc2842cae0692eab72b5c8be abc8159919f3d2511a7706fef30a88a1cd52f2ee12fc506d13e9398af73b30ad src/cli/ssh-cache/DiskCache.zig
+285c
+        .permissions = if (std.posix.mode_t != u0)
+.
+262,263d
+206c
+    defer file.unlock(global.io());
+.
+199,202c
+    _ = file.tryLock(
+.
+162c
+    defer file.unlock(global.io());
+.
+155,158c
+    _ = file.tryLock(
+.
+104c
+    defer file.unlock(global.io());
+.
+97,100c
+    _ = file.tryLock(
+.
+78c
+        .permissions = if (std.posix.mode_t != u0)
+.
+@@ 68dc87467f7f0cc66cccdbef0b5b24eca3380b178b46a6f0497b7f26c9efc1a2 69009819b5291bbe586c4ce539c48f6803819455a28af511b1576c3ca407e19a src/config/Config.zig
+10062,10067c
+        const has_colon = std.mem.indexOf(u8, input, ":") != null;
+.
+6610,6611d
+5299,5302d
+5282,5285d
+4772,4789d
+4245d
+3519,3521d
+2242d
+2149,2154d
+@@ 7b3138d29a4855745149c82c821885f256c31643fb31d78d69374e872b27a691 b33fe1e1294e25b5dca28f3b1f011d4cfb988412015cb0600a9495fa34ecf7d4 src/config/path.zig
+163,166c
+        if (std.mem.startsWith(u8, path, "~/")) {
+.
+@@ 1f3d925729124a3db38cf480a9716749ba2736f719258561b05096f598e96ad5 6ab547b9eb8b27e279018fddaa1bc13dc42679f4bcfe19f20a82992a0a00c1db src/config/theme.zig
+53,55d
+@@ 7d38471ee35ac9523e9b8f021fdc723fbe0628dcf91657bd2ff1e08efd5706e0 ad5f6d4087c799409b4434bae14a7da3eb13b788269684e2c0606b66723238a9 src/crash/sentry.zig
+214,215d
+66,72d
+@@ e6f808d07bd462ea0407bdaeff04501ea4a5a4912fa23072fb07e81b7f0e231a 332f0576d337accad836856eeb3e384b71d614b6548a254b66dbd72a3256604c src/font/DeferredFace.zig
+347,354d
+241,253d
+213d
+177,178d
+147,148d
+131d
+58,93d
+29,32d
+@@ 7b41cce3cd4e422abf13b2480fd062f3f9aa1accb5cb075d69de6af4af32aa21 75dac47129fe9722e4e3d418a071ba60cbb97621bbb098871baec9a27c1a8713 src/font/backend.zig
+116d
+103d
+91d
+69d
+49,56d
+9,14d
+@@ 5807232b731ed0eb9e2a43ab11974d08237eb2bc3e8f66b716aae1a7078dd8f0 7351dcacc74c50056dd02110fa27bf02159bea2f9af53e4888d9b7ebed97e173 src/font/discovery.zig
+1395,1415d
+954,1212d
+22d
+@@ e017e64a01ebfc6746991b0d70da7e1ea0c9aab4bd10dc2e69c808fe503907eb c33588888fea420ec6be47e7e04488bf04d6520d6231a42639e1a99e6a1740fa src/font/face.zig
+13d
+@@ cc2833dd121efd61c4148b6e8ff1d1e738f4c6f5e38abf2e20aeea03939893ae 8aaa3f67da68a237249039b95e7c46cf4c8578996847f328503c90d4f319974e src/font/face/freetype.zig
+681,684d
+@@ ff759debbc673743aa5febca6caa6cd621cb91e290e714583f2a198d6fbf3934 94da5f8fd5be52b73d8acc9317c038a3d110021499ab91c6db99a2fa3136e3ec src/font/library.zig
+13d
+@@ bb3cd5ca8be6b4deca841f609d8a03a8407839cf2153164eb48b260128aa61bb 9938b491e678b95c9b95e7e12a08d7d415df51ec7a21020a95978f1b41c90d8d src/font/opentype/os2.zig
+314d
+310d
+42d
+@@ 522678ac1ea89de01acef5e0a0b4ee8501b3cadf1f00185b6512c9a72db1fb75 3e0ddf40ee64fe58d9f94cc8f596712660c2742998c36bf9ca3307f59293e5e9 src/font/shape.zig
+22d
+@@ 0581e69175fb1ed9e9ec611846b6ae07518a87fd2d1b0c7477cfa5c6b12edd17 c24d862d503b55ca842233f1abab8c042a7ceb4cbd5ce254e60e2482a534027b src/font/sprite/draw/symbols_for_legacy_computing_supplement.zig
+106,107d
+@@ 41cbfddf9803d4c9055d092a34a237dd4f0696490041d13a0aed58ccd4f09076 be453592708acec96e0fe74c24cccad433be995feb5f7d4ac3c6289fe20a50ad src/global.zig
+411d
+309d
+290,292d
+71,78c
+            .c => |c| .{ .vector = c.argv[0..c.argc] },
+.
+69d
+@@ 0ee86a7241383c6e22f9ea31a9cff157debee89d1a6d73d3d9616b92f619f426 ee053f78ceaa4cb3573fe9a508dc9679711dea80450eb3621ad3ebd61faa7e63 src/input/keycodes.zig
+667,670c
+    .{ 0x0c029d, 0x0248, 0x0250, 0xffff, "KeyboardLayoutSelect" },
+    .{ 0x0c029f, 0x0078, 0x0080, 0xffff, "ShowAllWindows" },
+    .{ 0x0c02a2, 0x00cc, 0x00d4, 0xffff, "" },
+    .{ 0x0c02d0, 0x0279, 0x0281, 0xffff, "" },
+.
+665c
+    .{ 0x0c028c, 0x00e7, 0x00ef, 0xffff, "MailSend" },
+.
+663c
+    .{ 0x0c028b, 0x00e9, 0x00f1, 0xffff, "MailForward" },
+.
+661c
+    .{ 0x0c0289, 0x00e8, 0x00f0, 0xffff, "MailReply" },
+.
+659c
+    .{ 0x0c0279, 0x00b6, 0x00be, 0xffff, "" },
+.
+657c
+    .{ 0x0c0232, 0x0174, 0x017c, 0xffff, "ZoomToggle" },
+.
+650,652c
+    .{ 0x0c022a, 0x009c, 0x00a4, 0xffff, "BrowserFavorites" },
+    .{ 0x0c022d, 0x01a2, 0x01aa, 0xffff, "" },
+    .{ 0x0c022e, 0x01a3, 0x01ab, 0xffff, "" },
+.
+648c
+    .{ 0x0c0227, 0x00ad, 0x00b5, 0xffff, "BrowserRefresh" },
+.
+646c
+    .{ 0x0c0226, 0x0080, 0x0088, 0xffff, "BrowserStop" },
+.
+644c
+    .{ 0x0c0225, 0x009f, 0x00a7, 0xffff, "BrowserForward" },
+.
+642c
+    .{ 0x0c0224, 0x009e, 0x00a6, 0xffff, "BrowserBack" },
+.
+640c
+    .{ 0x0c0223, 0x00ac, 0x00b4, 0xffff, "BrowserHome" },
+.
+638c
+    .{ 0x0c0221, 0x00d9, 0x00e1, 0xffff, "BrowserSearch" },
+.
+636c
+    .{ 0x0c0208, 0x00d2, 0x00da, 0xffff, "" },
+.
+634c
+    .{ 0x0c0207, 0x00ea, 0x00f2, 0xffff, "" },
+.
+632c
+    .{ 0x0c0203, 0x00ce, 0x00d6, 0xffff, "" },
+.
+630c
+    .{ 0x0c0201, 0x00b5, 0x00bd, 0xffff, "" },
+.
+628c
+    .{ 0x0c01b7, 0x0188, 0x0190, 0xffff, "" },
+.
+622,624c
+    .{ 0x0c01ae, 0x0176, 0x017e, 0xffff, "" },
+    .{ 0x0c01b1, 0x0245, 0x024d, 0xffff, "LaunchScreenSaver" },
+    .{ 0x0c01cb, 0x0247, 0x024f, 0xffff, "LaunchAssistant" },
+.
+619,620c
+    .{ 0x0c01a7, 0x00eb, 0x00f3, 0xffff, "" },
+    .{ 0x0c01ab, 0x01b0, 0x01b8, 0xffff, "" },
+.
+617c
+    .{ 0x0c01a2, 0x0244, 0x024c, 0xffff, "SelectTask" },
+.
+615c
+    .{ 0x0c019f, 0x0243, 0x024b, 0xffff, "LaunchControlPanel" },
+.
+613c
+    .{ 0x0c019e, 0x0098, 0x00a0, 0xffff, "" },
+.
+609,611c
+    .{ 0x0c0194, 0x0090, 0x0098, 0xffff, "LaunchApp1" },
+    .{ 0x0c0196, 0x0096, 0x009e, 0xffff, "" },
+    .{ 0x0c019C, 0x01b1, 0x01b9, 0xffff, "" },
+.
+607c
+    .{ 0x0c0192, 0x008c, 0x0094, 0xffff, "LaunchApp2" },
+.
+601c
+    .{ 0x0c018e, 0x018d, 0x0195, 0xffff, "" },
+.
+599c
+    .{ 0x0c018d, 0x01ad, 0x01b5, 0xffff, "" },
+.
+597c
+    .{ 0x0c018a, 0x009b, 0x00a3, 0xffff, "LaunchMail" },
+.
+593,595c
+    .{ 0x0c0183, 0x00ab, 0x00b3, 0xffff, "MediaSelect" },
+    .{ 0x0c0184, 0x01a5, 0x01ad, 0xffff, "" },
+    .{ 0x0c0186, 0x01a7, 0x01af, 0xffff, "" },
+.
+570,584c
+    //              USB     evdev    XKB     Mac
+    .{ 0x0c00b0, 0x00cf, 0x00d7, 0xffff, "MediaPlay" },
+    .{ 0x0c00b1, 0x00c9, 0x00d1, 0xffff, "MediaPause" },
+    .{ 0x0c00b2, 0x00a7, 0x00af, 0xffff, "MediaRecord" },
+    .{ 0x0c00b3, 0x00d0, 0x00d8, 0xffff, "MediaFastForward" },
+    .{ 0x0c00b4, 0x00a8, 0x00b0, 0xffff, "MediaRewind" },
+    .{ 0x0c00b5, 0x00a3, 0x00ab, 0xffff, "MediaTrackNext" },
+    .{ 0x0c00b6, 0x00a5, 0x00ad, 0xffff, "MediaTrackPrevious" },
+    .{ 0x0c00b7, 0x00a6, 0x00ae, 0xffff, "MediaStop" },
+    .{ 0x0c00b8, 0x00a1, 0x00a9, 0xffff, "Eject" },
+    .{ 0x0c00cd, 0x00a4, 0x00ac, 0xffff, "MediaPlayPause" },
+    .{ 0x0c00cf, 0x0246, 0x024e, 0xffff, "" },
+    .{ 0x0c00d8, 0x024a, 0x0252, 0xffff, "" },
+    .{ 0x0c00d9, 0x0249, 0x0251, 0xffff, "" },
+    .{ 0x0c00e5, 0x00d1, 0x00d9, 0xffff, "" },
+.
+551,568c
+    //   USB     evdev    XKB     Mac   Code
+    .{ 0x0c0060, 0x0166, 0x016e, 0xffff, "" },
+    .{ 0x0c0061, 0x0172, 0x017a, 0xffff, "" },
+    .{ 0x0c006f, 0x00e1, 0x00e9, 0xffff, "BrightnessUp" },
+    .{ 0x0c0070, 0x00e0, 0x00e8, 0xffff, "BrightnessDown" },
+    .{ 0x0c0072, 0x01af, 0x01b7, 0xffff, "" },
+    .{ 0x0c0073, 0x0250, 0x0258, 0xffff, "" },
+    .{ 0x0c0074, 0x0251, 0x0259, 0xffff, "" },
+    .{ 0x0c0075, 0x00f4, 0x00fc, 0xffff, "" },
+    .{ 0x0c0079, 0x00e6, 0x00ee, 0xffff, "" },
+    .{ 0x0c007a, 0x00e5, 0x00ed, 0xffff, "" },
+    .{ 0x0c007c, 0x00e4, 0x00ec, 0xffff, "" },
+    .{ 0x0c0083, 0x0195, 0x019d, 0xffff, "" },
+    .{ 0x0c008c, 0x00a9, 0x00b1, 0xffff, "" },
+    .{ 0x0c008d, 0x016a, 0x0172, 0xffff, "" },
+    .{ 0x0c0094, 0x00ae, 0x00b6, 0xffff, "" },
+    .{ 0x0c009c, 0x019a, 0x01a2, 0xffff, "" },
+    .{ 0x0c009d, 0x019b, 0x01a3, 0xffff, "" },
+.
+537,538c
+
+.
+519,521c
+    .{ 0x0700e6, 0x0064, 0x006c, 0x003d, "AltRight" },
+    .{ 0x0700e7, 0x007e, 0x0086, 0x0036, "MetaRight" },
+.
+513,517c
+    .{ 0x0700e2, 0x0038, 0x0040, 0x003a, "AltLeft" },
+    .{ 0x0700e3, 0x007d, 0x0085, 0x0037, "MetaLeft" },
+    .{ 0x0700e4, 0x0061, 0x0069, 0x003e, "ControlRight" },
+    .{ 0x0700e5, 0x0036, 0x003e, 0x003c, "ShiftRight" },
+.
+510,511c
+    .{ 0x0700e0, 0x001d, 0x0025, 0x003b, "ControlLeft" },
+    .{ 0x0700e1, 0x002a, 0x0032, 0x0038, "ShiftLeft" },
+.
+502,503c
+    .{ 0x0700d8, 0x0000, 0x0000, 0xffff, "NumpadClear" },
+    .{ 0x0700d9, 0x0000, 0x0000, 0xffff, "NumpadClearEntry" },
+.
+500c
+    .{ 0x0700d7, 0x0076, 0x007e, 0xffff, "" },
+.
+493,497c
+    .{ 0x0700d0, 0x0000, 0x0000, 0xffff, "NumpadMemoryStore" },
+    .{ 0x0700d1, 0x0000, 0x0000, 0xffff, "NumpadMemoryRecall" },
+    .{ 0x0700d2, 0x0000, 0x0000, 0xffff, "NumpadMemoryClear" },
+    .{ 0x0700d3, 0x0000, 0x0000, 0xffff, "NumpadMemoryAdd" },
+    .{ 0x0700d4, 0x0000, 0x0000, 0xffff, "NumpadMemorySubtract" },
+.
+468c
+    .{ 0x0700bb, 0x0000, 0x0000, 0xffff, "NumpadBackspace" },
+.
+462,463c
+    .{ 0x0700b6, 0x00b3, 0x00bb, 0xffff, "NumpadParenLeft" },
+    .{ 0x0700b7, 0x00b4, 0x00bc, 0xffff, "NumpadParenRight" },
+.
+453c
+    .{ 0x0700a3, 0x0000, 0x0000, 0xffff, "Props" },
+.
+442c
+    .{ 0x07009b, 0x0000, 0x0000, 0xffff, "Abort" },
+.
+430,434c
+    .{ 0x070093, 0x005b, 0x0063, 0xffff, "Lang4" },
+    .{ 0x070094, 0x0055, 0x005d, 0xffff, "Lang5" },
+.
+427c
+    .{ 0x070092, 0x005a, 0x0062, 0xffff, "Lang3" },
+.
+424c
+    .{ 0x070091, 0x007b, 0x0083, 0x0066, "Lang2" },
+.
+420c
+    .{ 0x070090, 0x007a, 0x0082, 0x0068, "Lang1" },
+.
+411c
+    .{ 0x07008b, 0x005e, 0x0066, 0xffff, "NonConvert" },
+.
+408c
+    .{ 0x07008a, 0x005c, 0x0064, 0xffff, "Convert" },
+.
+405c
+    .{ 0x070089, 0x007c, 0x0084, 0x005d, "IntlYen" },
+.
+402c
+    .{ 0x070088, 0x005d, 0x0065, 0xffff, "KanaMode" },
+.
+399c
+    .{ 0x070087, 0x0059, 0x0061, 0x005e, "IntlRo" },
+.
+393c
+    .{ 0x070085, 0x0079, 0x0081, 0x005f, "NumpadComma" },
+.
+388,389c
+    .{ 0x070080, 0x0073, 0x007b, 0x0048, "AudioVolumeUp" },
+    .{ 0x070081, 0x0072, 0x007a, 0x0049, "AudioVolumeDown" },
+.
+380,386c
+    .{ 0x070079, 0x0081, 0x0089, 0xffff, "Again" },
+    .{ 0x07007a, 0x0083, 0x008b, 0xffff, "Undo" },
+    .{ 0x07007b, 0x0089, 0x0091, 0xffff, "Cut" },
+    .{ 0x07007c, 0x0085, 0x008d, 0xffff, "Copy" },
+    .{ 0x07007d, 0x0087, 0x008f, 0xffff, "Paste" },
+    .{ 0x07007e, 0x0088, 0x0090, 0xffff, "Find" },
+    .{ 0x07007f, 0x0071, 0x0079, 0x004a, "AudioVolumeMute" },
+.
+377c
+    .{ 0x070077, 0x0084, 0x008c, 0xffff, "Select" },
+.
+374c
+    .{ 0x070075, 0x008a, 0x0092, 0xffff, "Help" },
+.
+367,372c
+    .{ 0x070070, 0x00bf, 0x00c7, 0xffff, "F21" },
+    .{ 0x070071, 0x00c0, 0x00c8, 0xffff, "F22" },
+    .{ 0x070072, 0x00c1, 0x00c9, 0xffff, "F23" },
+
+    .{ 0x070073, 0x00c2, 0x00ca, 0xffff, "F24" },
+    .{ 0x070074, 0x0086, 0x008e, 0xffff, "Open" },
+.
+358,365c
+    .{ 0x070068, 0x00b7, 0x00bf, 0x0069, "F13" },
+    .{ 0x070069, 0x00b8, 0x00c0, 0x006b, "F14" },
+    .{ 0x07006a, 0x00b9, 0x00c1, 0x0071, "F15" },
+    .{ 0x07006b, 0x00ba, 0x00c2, 0x006a, "F16" },
+    .{ 0x07006c, 0x00bb, 0x00c3, 0x0040, "F17" },
+    .{ 0x07006d, 0x00bc, 0x00c4, 0x004f, "F18" },
+    .{ 0x07006e, 0x00bd, 0x00c5, 0x0050, "F19" },
+    .{ 0x07006f, 0x00be, 0x00c6, 0x005a, "F20" },
+.
+354,356c
+    .{ 0x070065, 0x007f, 0x0087, 0x006e, "ContextMenu" },
+    .{ 0x070066, 0x0074, 0x007c, 0xffff, "Power" },
+    .{ 0x070067, 0x0075, 0x007d, 0x0051, "NumpadEqual" },
+.
+352c
+    .{ 0x070064, 0x0056, 0x005e, 0x000a, "IntlBackslash" },
+.
+336,347c
+    .{ 0x070058, 0x0060, 0x0068, 0x004c, "NumpadEnter" },
+    .{ 0x070059, 0x004f, 0x0057, 0x0053, "Numpad1" }, // +End
+    .{ 0x07005a, 0x0050, 0x0058, 0x0054, "Numpad2" }, // +Down
+    .{ 0x07005b, 0x0051, 0x0059, 0x0055, "Numpad3" }, // +PageDown
+    .{ 0x07005c, 0x004b, 0x0053, 0x0056, "Numpad4" }, // +Left
+    .{ 0x07005d, 0x004c, 0x0054, 0x0057, "Numpad5" },
+    .{ 0x07005e, 0x004d, 0x0055, 0x0058, "Numpad6" }, // +Right
+    .{ 0x07005f, 0x0047, 0x004f, 0x0059, "Numpad7" }, // +Home
+    .{ 0x070060, 0x0048, 0x0050, 0x005b, "Numpad8" }, // +Up
+    .{ 0x070061, 0x0049, 0x0051, 0x005c, "Numpad9" }, // +PageUp
+    .{ 0x070062, 0x0052, 0x005a, 0x0052, "Numpad0" }, // +Insert
+    .{ 0x070063, 0x0053, 0x005b, 0x0041, "NumpadDecimal" }, // +Delete
+.
+327,334c
+    .{ 0x070050, 0x0069, 0x0071, 0x007b, "ArrowLeft" },
+    .{ 0x070051, 0x006c, 0x0074, 0x007d, "ArrowDown" },
+    .{ 0x070052, 0x0067, 0x006f, 0x007e, "ArrowUp" },
+    .{ 0x070053, 0x0045, 0x004d, 0x0047, "NumLock" },
+    .{ 0x070054, 0x0062, 0x006a, 0x004b, "NumpadDivide" },
+    .{ 0x070055, 0x0037, 0x003f, 0x0043, "NumpadMultiply" },
+    .{ 0x070056, 0x004a, 0x0052, 0x004e, "NumpadSubtract" },
+    .{ 0x070057, 0x004e, 0x0056, 0x0045, "NumpadAdd" },
+.
+318,325c
+    .{ 0x070049, 0x006e, 0x0076, 0x0072, "Insert" },
+    .{ 0x07004a, 0x0066, 0x006e, 0x0073, "Home" },
+    .{ 0x07004b, 0x0068, 0x0070, 0x0074, "PageUp" },
+    .{ 0x07004c, 0x006f, 0x0077, 0x0075, "Delete" },
+    .{ 0x07004d, 0x006b, 0x0073, 0x0077, "End" },
+    .{ 0x07004e, 0x006d, 0x0075, 0x0079, "PageDown" },
+    .{ 0x07004f, 0x006a, 0x0072, 0x007c, "ArrowRight" },
+.
+316c
+    .{ 0x070048, 0x0077, 0x007f, 0xffff, "Pause" },
+.
+313,314c
+    .{ 0x070046, 0x0063, 0x006b, 0xffff, "PrintScreen" },
+    .{ 0x070047, 0x0046, 0x004e, 0xffff, "ScrollLock" },
+.
+306,311c
+    .{ 0x070040, 0x0041, 0x0049, 0x0062, "F7" },
+    .{ 0x070041, 0x0042, 0x004a, 0x0064, "F8" },
+    .{ 0x070042, 0x0043, 0x004b, 0x0065, "F9" },
+    .{ 0x070043, 0x0044, 0x004c, 0x006d, "F10" },
+    .{ 0x070044, 0x0057, 0x005f, 0x0067, "F11" },
+    .{ 0x070045, 0x0058, 0x0060, 0x006f, "F12" },
+.
+298,304c
+    .{ 0x070039, 0x003a, 0x0042, 0x0039, "CapsLock" },
+    .{ 0x07003a, 0x003b, 0x0043, 0x007a, "F1" },
+    .{ 0x07003b, 0x003c, 0x0044, 0x0078, "F2" },
+    .{ 0x07003c, 0x003d, 0x0045, 0x0063, "F3" },
+    .{ 0x07003d, 0x003e, 0x0046, 0x0076, "F4" },
+    .{ 0x07003e, 0x003f, 0x0047, 0x0060, "F5" },
+    .{ 0x07003f, 0x0040, 0x0048, 0x0061, "F6" },
+.
+296c
+    .{ 0x070038, 0x0035, 0x003d, 0x002c, "Slash" },
+.
+290,294c
+    .{ 0x070033, 0x0027, 0x002f, 0x0029, "Semicolon" },
+    .{ 0x070034, 0x0028, 0x0030, 0x0027, "Quote" },
+    .{ 0x070035, 0x0029, 0x0031, 0x0032, "Backquote" },
+    .{ 0x070036, 0x0033, 0x003b, 0x002b, "Comma" },
+    .{ 0x070037, 0x0034, 0x003c, 0x002f, "Period" },
+.
+280,281c
+    .{ 0x070030, 0x001b, 0x0023, 0x001e, "BracketRight" },
+    .{ 0x070031, 0x002b, 0x0033, 0x002a, "Backslash" },
+.
+271,278c
+    .{ 0x070028, 0x001c, 0x0024, 0x0024, "Enter" },
+    .{ 0x070029, 0x0001, 0x0009, 0x0035, "Escape" },
+    .{ 0x07002a, 0x000e, 0x0016, 0x0033, "Backspace" },
+    .{ 0x07002b, 0x000f, 0x0017, 0x0030, "Tab" },
+    .{ 0x07002c, 0x0039, 0x0041, 0x0031, "Space" },
+    .{ 0x07002d, 0x000c, 0x0014, 0x001b, "Minus" },
+    .{ 0x07002e, 0x000d, 0x0015, 0x0018, "Equal" },
+    .{ 0x07002f, 0x001a, 0x0022, 0x0021, "BracketLeft" },
+.
+262,269c
+    .{ 0x070020, 0x0004, 0x000c, 0x0014, "Digit3" },
+    .{ 0x070021, 0x0005, 0x000d, 0x0015, "Digit4" },
+    .{ 0x070022, 0x0006, 0x000e, 0x0017, "Digit5" },
+    .{ 0x070023, 0x0007, 0x000f, 0x0016, "Digit6" },
+    .{ 0x070024, 0x0008, 0x0010, 0x001a, "Digit7" },
+    .{ 0x070025, 0x0009, 0x0011, 0x001c, "Digit8" },
+    .{ 0x070026, 0x000a, 0x0012, 0x0019, "Digit9" },
+    .{ 0x070027, 0x000b, 0x0013, 0x001d, "Digit0" },
+.
+253,260c
+    .{ 0x070018, 0x0016, 0x001e, 0x0020, "KeyU" },
+    .{ 0x070019, 0x002f, 0x0037, 0x0009, "KeyV" },
+    .{ 0x07001a, 0x0011, 0x0019, 0x000d, "KeyW" },
+    .{ 0x07001b, 0x002d, 0x0035, 0x0007, "KeyX" },
+    .{ 0x07001c, 0x0015, 0x001d, 0x0010, "KeyY" },
+    .{ 0x07001d, 0x002c, 0x0034, 0x0006, "KeyZ" },
+    .{ 0x07001e, 0x0002, 0x000a, 0x0012, "Digit1" },
+    .{ 0x07001f, 0x0003, 0x000b, 0x0013, "Digit2" },
+.
+244,251c
+    .{ 0x070010, 0x0032, 0x003a, 0x002e, "KeyM" },
+    .{ 0x070011, 0x0031, 0x0039, 0x002d, "KeyN" },
+    .{ 0x070012, 0x0018, 0x0020, 0x001f, "KeyO" },
+    .{ 0x070013, 0x0019, 0x0021, 0x0023, "KeyP" },
+    .{ 0x070014, 0x0010, 0x0018, 0x000c, "KeyQ" },
+    .{ 0x070015, 0x0013, 0x001b, 0x000f, "KeyR" },
+    .{ 0x070016, 0x001f, 0x0027, 0x0001, "KeyS" },
+    .{ 0x070017, 0x0014, 0x001c, 0x0011, "KeyT" },
+.
+235,242c
+    .{ 0x070008, 0x0012, 0x001a, 0x000e, "KeyE" },
+    .{ 0x070009, 0x0021, 0x0029, 0x0003, "KeyF" },
+    .{ 0x07000a, 0x0022, 0x002a, 0x0005, "KeyG" },
+    .{ 0x07000b, 0x0023, 0x002b, 0x0004, "KeyH" },
+    .{ 0x07000c, 0x0017, 0x001f, 0x0022, "KeyI" },
+    .{ 0x07000d, 0x0024, 0x002c, 0x0026, "KeyJ" },
+    .{ 0x07000e, 0x0025, 0x002d, 0x0028, "KeyK" },
+    .{ 0x07000f, 0x0026, 0x002e, 0x0025, "KeyL" },
+.
+225,233c
+    //   USB     evdev    XKB     Mac
+    .{ 0x070000, 0x0000, 0x0000, 0xffff, "" },
+    .{ 0x070001, 0x0000, 0x0000, 0xffff, "" },
+    .{ 0x070002, 0x0000, 0x0000, 0xffff, "" },
+    .{ 0x070003, 0x0000, 0x0000, 0xffff, "" },
+    .{ 0x070004, 0x001e, 0x0026, 0x0000, "KeyA" },
+    .{ 0x070005, 0x0030, 0x0038, 0x000b, "KeyB" },
+    .{ 0x070006, 0x002e, 0x0036, 0x0008, "KeyC" },
+    .{ 0x070007, 0x0020, 0x0028, 0x0002, "KeyD" },
+.
+205,209c
+    //   USB     evdev    XKB     Mac
+    .{ 0x010082, 0x008e, 0x0096, 0xffff, "Sleep" },
+    .{ 0x010083, 0x008f, 0x0097, 0xffff, "WakeUp" },
+    .{ 0x0100a9, 0x00f8, 0x0100, 0xffff, "" },
+    .{ 0x0100b5, 0x00e3, 0x00eb, 0xffff, "DisplayToggleIntExt" },
+.
+190,197c
+    //   USB     evdev    XKB     Mac   Code
+    .{ 0x000010, 0x0000, 0x0000, 0xffff, "Hyper" },
+    .{ 0x000011, 0x0000, 0x0000, 0xffff, "Super" },
+    .{ 0x000012, 0x0000, 0x0000, 0xffff, "Fn" },
+    .{ 0x000013, 0x0000, 0x0000, 0xffff, "FnLock" },
+    .{ 0x000014, 0x0000, 0x0000, 0xffff, "Suspend" },
+    .{ 0x000015, 0x0000, 0x0000, 0xffff, "Resume" },
+    .{ 0x000016, 0x0000, 0x0000, 0xffff, "Turbo" },
+.
+183,184c
+    //   USB     evdev    XKB     Mac   Code
+    .{ 0x000000, 0x0000, 0x0000, 0xffff, "" },
+.
+176,177c
+/// The format is: usb, evdev, xkb, mac, code
+pub const RawEntry = struct { u32, u32, u32, u32, []const u8 };
+.
+24c
+            .code = raw[4],
+.
+22c
+            .key = code_to_key.get(raw[4]) orelse .unidentified,
+.
+12,13c
+        .ios, .macos => 3, // mac
+
+.
+@@ 81cc2943b84787062afcc72547471252dde929038eb32b3c61be235309198bc4 07d5f4554eeb52a63c40d32d7153408ee003a2130bcf6af52d0f223042709556 src/input/paste.zig
+348c
+test "encode unbracketed CRLF newline" {
+.
+@@ b358332580fbe0e8e3676d8ed3f4a0d7219a1bb6b265dea05cff4a36f107236f 49448f946d12d92df3decf6ee4656fd35702ca56a013338012112bde2aab1ff8 src/lib/TinyIo.zig
+194d
+22,26c
+//! tinyio/posix.zig implements the syscalls, and tinyio/test.zig exercises them.
+.
+4,8c
+//! Compared with std.Io.Threaded, the binary uses about 100–200 KB less
+//! on macOS and Linux, with about 300 KB less runtime state.
+.
+@@ eed98c61c9ccefc7c871acd7ba8843af5dd1bc8c91a3a735ad9a965eb5c85329 4064a94f09d5d409e328048202d95720478db90fab7c779ada628e421c4bebb6 src/lib/tinyio/test.zig
+704,717d
+682c
+        error.AccessDenied => return err,
+.
+675,676d
+602c
+        .macos, .ios, .linux, .freebsd => {},
+.
+529,549d
+484,507c
+    const read_end: File = pipe: {
+.
+452,453d
+273c
+        error.NotDir,
+.
+134c
+        .macos, .ios, .linux, .freebsd => {},
+.
+15,21d
+@@ bafb7c4e15d7cc5894b0c34a5ccc2c4902924112683304ff6ccaf732b40b3ebb - src/lib/tinyio/windows.zig
+@@ edf90d65166ae9fccd2c80f99e4d8868a5f57e28daf08d6e878789f7cf73bfde 68a2400e8f9669ebf7e9f0aa7bd12ed007d13384b958bb7030c1146fb3678fc9 src/lib_vt.zig
+174,184d
+167,169d
+43,50d
+@@ 3faf03846ca86a919a30e392cde1fc4aaf95f84aaba028ae4a57cc71aa288b3a 029409bfbe6dbfc73e32af9719ebab1422e9038ec8581158485fe6027adb7eaf src/main_c.zig
+178,227d
+19d
+@@ c06eb168944e0e8fe7fad0a3c12458bb7f56303e2f62156e8677fb16c757d282 820cfcb0a1b7facf27926b7a735aa49f227e179c7f7a68b8d922f37f9b99f7e2 src/os/desktop.zig
+120c
+        inline .macos => |tag| {
+.
+86d
+77d
+61d
+@@ b88162aaa2a5a79964114877fd824e7863f2f7d49c71223fc3ca9c98f137353e 7dbcfcf42faa1456449b5198bc977440905b54a3ceda0b36595ec161f53e429f src/os/file.zig
+91,94c
+pub fn freeTmpDir(_: std.mem.Allocator, _: []const u8) void {}
+.
+62,84c
+pub fn allocTmpDir(_: std.mem.Allocator, environ: std.process.Environ) std.mem.Allocator.Error![]const u8 {
+.
+5d
+@@ aa52fd016b51023ea430e92ce2b87eb7c39866e8b9b1e6283ebff65f9216819d e48ab9d105cfbda4d941583575bb77c1cd38875ff15f2c1b884228d979d8a9bc src/os/homedir.zig
+140,141d
+109,111d
+79,85d
+16d
+@@ 8431af6af81ce2d7d3837a4bd89666bd2f0249207d815f5cc662e99f9614a8ef 842e7877fc0c98fa5633c8263ba031c1aab541862d10f937e5461d93c1c0d30d src/os/hostname.zig
+41,49d
+19,26d
+@@ 660afe572aa2079d661d7f33e63de4f9956dd05751bec6e85af74511a75a8c6c 69c3ede9e7de099f9298b76b0af98c24c6d69d0157395be83682fc3c0c184ed3 src/os/i18n.zig
+179,181d
+32,34d
+@@ 2e9e18c8ad2d9d5afb37a3a602c2ba39ecc4dcac4a04cba549640cf06f1c4f76 7982c8ddcbf0392ec8d23b231b0b78b88d6ed16bfed0fc71118310888b0d4d9c src/os/locale.zig
+35,48d
+@@ c1921bccd6f61caa5650257a09dd80d24d073bfd9695924c2a44e9ba31ae3499 e59eea74c192719347f9d8cce91f3a61c01c8449fe61563b66c90f1a762b89a7 src/os/main.zig
+29d
+@@ 306505ca3d2123946e445e4b7e686fc1e89f43ed670626eb52011c128262aa2e 50e39c7435d10a72868244bcd3e8e3ddc3e9bb40322f6f4049659192d602b0e3 src/os/open.zig
+32d
+@@ efa33fdede5b7e870e65eee2a590918a2a52c34d2f349e5e4f4c6252fbbab935 41e69342957a77accbe85a93afa19561873591698910e0b7d002ad660a31c0d2 src/os/passwd.zig
+148d
+36,37d
+24c
+});
+.
+20c
+const c = @cImport({
+.
+@@ 8402c0f7cb814ceadb198d765cd8de2c1491428b1108b323f8f854347161d44b 320c43fdd1c52ecf638eda13e28b4c882bc6dab586f1bb9f7325f12f7d5b2d2e src/os/path.zig
+81c
+    const executable = "uname";
+.
+77d
+67d
+@@ a1675327f796a7efc5841819c69dd85401bfa3fd0f36221768b5b0413d21b289 57e5d29a5b058ed389f07d804e0891ff60a8e31bac164234c61746a2728af278 src/os/pipe.zig
+12,20d
+7,8d
+3d
+@@ c6afdbccc11e9268890cc7e8e60e00769bcf726ad20060370695ca6a4eace55d b4347b7f225d2af39657e78912e4e5205273270152d8c4df382f3c866313c0b1 src/os/resourcesdir.zig
+63d
+@@ 41734429f8424e443e60ab92c6765822cf87fb1ff96fe3baa73548d6cfc22cdc f444811c36e0e60e1a5b001429d57081d7fd0689950111985a93cfa67a546791 src/os/stderr.zig
+20,36d
+@@ d34a8dcec7864e66955f685dfa1e81ececfbaa1f08cff8960920c648fdf6cc1f - src/os/windows.zig
+@@ 6a002b5d0dea9a30e9e5f016afcaf021e70ab0924a56d0a840852b44b2fc6269 8ab3f07988620ba065cc89243ba473d56f93d918d35e97a305d04b9089232247 src/os/xdg.zig
+207,208d
+168,169d
+138c
+    const mock_home = "/Users/test";
+.
+74d
+71,72d
+50d
+43c
+
+.
+34c
+
+.
+25c
+
+.
+@@ 217318ce787e778a0b8d4cc1065ec704d520759efc71daf5c03343d282a8e3e5 a3bd5f456e116dbdad8411040b16e08f997cd408c59c708f79b42a4f7b25e8c6 src/pty.zig
+322,489d
+20d
+3d
+@@ 6ece1baf7ab3cbbf9663425fe5a4da74abbf7af0deca149e196e6af88eb5f270 c94c95f95eed16bbc0c654d47aa793579aab340f5fe6e191cb7af798bd1e3d9a src/quirks_memset.zig
+63,69d
+@@ efebb0b2b49878dcb65ef24064807f611415ce96789d8805253d08b6580c2e5f a55392427851c447e22c2f103c775debe6b725a918a41c8547ecf5183251ca63 src/renderer/OpenGL.zig
+62d
+@@ 7fb1521970dc268639ed95ab9808ef3b47aa0800fd2d0e9250b1b90be03ee75b da7c5857449ceb76ab5d3e03d2cce4b240201e72153dd2d41c0085f8b7a97137 src/stb/stb_image.h
+7928c
+      0.91    output 24-bit BMP files
+.
+7845d
+7831d
+7827d
+7810d
+7807d
+7765d
+6071d
+6066,6067d
+5342c
+// BMP image
+.
+4397c
+      header[k++] = (stbi_uc) (a->code_buffer & 255);
+.
+1359d
+1338,1357d
+1328,1333d
+1323,1326d
+787d
+782,784d
+773d
+726,759d
+707,720d
+692c
+#elif defined(__i386)
+.
+690c
+#if defined(__x86_64__)
+.
+661,663d
+659d
+655,657d
+639c
+#if defined(__SYMBIAN32__)
+.
+626,627d
+617,619d
+611d
+434,436d
+213,220d
+211d
+59d
+@@ 6a0e75adbabb48df9031c2e39ccd97437bb226fe31e7d4a01c7bf70a18d32ec6 c58699b1b459979626af5aaf3142bdd25c761185ab8b626ab54728925042f480 src/stb/stb_image_resize.h
+464d
+460,462d
+424d
+420,422d
+412,414d
+406d
+196d
+187,191d
+@@ 38c430ae78672ddb97d4c5d955a8cdb17ba72b69563480ccd6d3b20bdfa3aa53 ef6fafd695208f33771c7581c820db21217ff57fa4937645d56a92895f72fb80 src/terminal/c/terminal.zig
+53,57d
+@@ 4cbefd0e7122b6c378c4ac5d65ad16014f38a74f528cd958311b10757f3e2903 24e62bd99dbeb6bdec17922e25299be915f572dd0732ffc0f221835dea09dda9 src/terminal/kitty/graphics_image.zig
+1556,1877d
+1526,1527d
+929d
+896,899d
+506,511d
+476,480d
+349,364d
+203,205c
+        if (comptime builtin.abi.isAndroid()) {
+.
+176c
+        {
+.
+11d
+@@ 68a5a5f277f6382310f08fcdd80e893939b300cdb875e0d0901f65ec5d010117 - src/terminal/kitty/windows.zig
+@@ 22db733446335456e5d0ce3823b0036e0f6658149181a66c305a0f4aa4cfc021 65f73b7f9574fd469d78aa90526ca3d9fe3e294759b4eac1bb91c28f0f5cee9f src/terminal/mem.zig
+190,194d
+160,183d
+67,73d
+33,37d
+15d
+8,11d
+@@ 012f93dbcc636749ba6aa3905751c2c93a7b7ca826e403c9f3b5aba3605ebb43 6ff0a7e2f67c933b924302fc20c7585a246a91aabd1a7788dada23c23b9bbd1b src/terminal/page.zig
+243,246d
+58,83d
+35d
+10d
+@@ 1cb5d8b8f6493e8264fd1cd027821a36f0a6f88aae5e1eeeb291affdcd1ca6d6 de9a64f368a1e34fd982473e1acf397d6805f32e91786bf9ca70275745510dec src/terminal/stream.zig
+1383c
+                // Ignore SOH/STX in this state.
+.
+@@ da47d2b30770b34f4604d258fc2fecdb570d0f047fd9ca5eb0090f433ca3830c bd1a2de654c4021ce1acbbf069d33aec7272d169c8eea2e8378ecdcf0a5346bb src/terminal/x11_color.zig
+38,39d
+@@ 1d555354759b05d4fe7aab91d4db5e86b568fb445e998b367b45325a3f5fa26c 15b4439b34e7885bce33c2cb7c0d70c55a0fbbdaacfb8a9ace59203a7b3aea54 src/termio/Exec.zig
+2228,2308d
+2199,2200d
+2173,2174d
+2147,2148d
+2121,2122d
+1977,2011c
+            {
+.
+1776,1825d
+1276d
+1163,1170d
+1084,1088d
+1063,1064d
+1040d
+1038c
+
+.
+1034c
+            .stderr = .{
+.
+1030c
+            .stdout = .{
+.
+1026c
+            .stdin = .{
+.
+928c
+            {
+.
+917c
+            {
+.
+845d
+766d
+325,332d
+242,244d
+219,228d
+181,184c
+    {
+.
+142c
+        ReadThread.threadMainPosix,
+.
+29d
+@@ 7bcc6b8bac04aa8075f087f5c8457e1623f583b865216b149b5f36fedab8a03c ad4971ce3236271b8e2d14874e3793a38d44c9d85960d8987fbb542625010ec4 src/termio/Termio.zig
+21d
+@@ e49ed4f996f37ee5dc64ab6f14b49e93d19488795ffb7febb049382bd1d7b593 9ef56a7ad31137408145759b390e02d51791237d6690e78cc5531161219d6416 src/termio/Thread.zig
+158,160d
+@@ c44673b9c151449418d1cfb8a7b7f012d3d83d219edefd02933c6612fee5d9cd 5f85fe4a6570a3676655174cb0c6ecf400cc5087883e90c6f3f5fb7cab77ae8a src/termio/shell_integration.zig
+725,726d
+697,698d
+@@ ce6140a6b6cddc303816edfc4058a251ae134cb34d3e86623eea61010fa562dc 60d79e82debec443c9b97e543744c7947be93ee8717f9660201877f475d79545 src/termio/stream_handler.zig
+1482,1486d
+467,470d
+@@ 92111caaabd20335d2132e0e4289afbe06cd785cf2efa7e232f685d72ec93551 708ba307ad667b873ced66e426459d92f47c4edf1393235263a0aa1deb862e55 src/unicode/props_uucode.zig
+51,53d
+@@ f5f7d25177340eca614c537739f63808a6ad37ea55a5088e87ff319f60ffa484 15259c3ae2780f101c0b63ad5859ce937587e648fe1b91a454bea402d1daba7b src/unicode/symbols_uucode.zig
+35,37c
+    // Build output may be a pipe, which cannot be truncated.
+.
+@@ 014ae43eaf62e12785025f41ff0e00c52b7b2fc7278c9428a4d35a432edc41a4 0832270e739861a588ae8f53714e87ee6df637163061793e32b9bbdcc070110a valgrind.supp
+2206,2214d

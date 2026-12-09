@@ -902,7 +902,7 @@ id = "example.failed-link"
 name = "Failed link"
 version = "0.1.0"
 min_herdr_version = "0.9.3"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 [[actions]]
 id = "open"
 title = "Open note"
@@ -1007,7 +1007,7 @@ name = "Worktree Bootstrap"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
 description = "Prepare new worktrees"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[build]]
 command = ["bun", "install"]
@@ -1075,7 +1075,7 @@ id = "example.config-dirs"
 name = "Config Dirs"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 "#,
         );
 
@@ -1110,7 +1110,7 @@ id = "example.legacy-config"
 name = "Legacy Config"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 "#,
         );
 
@@ -1341,7 +1341,7 @@ command = ["echo", " a", "first "]
 id = "example.missing-min-herdr"
 name = "Missing Min Herdr"
 version = "0.1.0"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 "#,
                 "invalid_plugin_min_herdr_version",
             ),
@@ -1352,7 +1352,7 @@ id = "example.invalid-min-herdr"
 name = "Invalid Min Herdr"
 version = "0.1.0"
 min_herdr_version = "soon"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 "#,
                 "invalid_plugin_min_herdr_version",
             ),
@@ -1363,7 +1363,7 @@ id = "example.future-min-herdr"
 name = "Future Min Herdr"
 version = "0.1.0"
 min_herdr_version = "999.0.0"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 "#,
                 "plugin_requires_newer_herdr",
             ),
@@ -1374,7 +1374,7 @@ id = "example.non-popup-size"
 name = "Non Popup Size"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[panes]]
 id = "board"
@@ -1410,7 +1410,7 @@ id = "example.duplicate"
 name = "Duplicate"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[actions]]
 id = "run"
@@ -1439,7 +1439,7 @@ id = "example.dotted-action"
 name = "Dotted Action"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[actions]]
 id = "build.release"
@@ -1463,7 +1463,7 @@ id = "example.duplicate-pane"
 name = "Duplicate Pane"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[panes]]
 id = "ui"
@@ -1492,7 +1492,7 @@ id = "example.startup-manifest"
 name = "Startup Manifest"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[startup]]
 command = ["node", "restore.js"]
@@ -1633,175 +1633,6 @@ platforms = ["linux", "macos"]
         let value: serde_json::Value = serde_json::from_str(&response).unwrap();
         assert_eq!(value["error"]["code"], "invalid_params");
         let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn windows_plugin_pane_commands_resolve_from_plugin_root_with_cwd_override() {
-        use std::os::windows::ffi::OsStrExt;
-
-        let mut app = test_app();
-        app.state.workspaces = vec![crate::workspace::Workspace::test_new("plugin-pane-paths")];
-        app.state.ensure_test_terminals();
-        app.state.active = Some(0);
-        app.state.selected = 0;
-        app.state.mode = crate::app::Mode::Terminal;
-
-        let root = unique_temp_path("plugin-pane-paths");
-        let child_cwd = root.join("child-cwd");
-        std::fs::create_dir_all(&child_cwd).unwrap();
-        let cleanup_root = root.canonicalize().unwrap();
-        let tool = root.join("tool.exe");
-        let long_where_relative = format!("bin/{}/where.exe", "x".repeat(220));
-        let long_where = root.join(&long_where_relative);
-        std::fs::create_dir_all(long_where.parent().unwrap()).unwrap();
-        let shell = std::env::var_os("ComSpec").expect("ComSpec");
-        std::fs::copy(&shell, &tool).unwrap();
-        let where_exe = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap())
-            .join("System32/where.exe");
-        std::fs::copy(where_exe, &long_where).unwrap();
-        let where_probe = "herdr-long-path-probe.exe";
-        std::fs::write(child_cwd.join(where_probe), b"").unwrap();
-        assert!(
-            root.as_os_str().encode_wide().count()
-                < windows_sys::Win32::Foundation::MAX_PATH as usize
-        );
-        assert!(
-            long_where.as_os_str().encode_wide().count()
-                >= windows_sys::Win32::Foundation::MAX_PATH as usize
-        );
-        let script = "@echo off\r\n(echo %1&cd)>capture-%1.tmp\r\nmove /y capture-%1.tmp capture-%1.txt >nul\r\n";
-        std::fs::write(root.join("slot.cmd"), script).unwrap();
-        std::fs::write(child_cwd.join("slot.cmd"), script).unwrap();
-        write_manifest_content(
-            &root,
-            &format!(
-                r#"
-id = "example.pane-paths"
-name = "Pane Paths"
-version = "0.1.0"
-min_herdr_version = "0.7.0"
-platforms = ["windows"]
-
-[[panes]]
-id = "explicit"
-title = "Explicit"
-command = ["./tool.exe", "/d", "/c", "slot.cmd", "explicit"]
-
-[[panes]]
-id = "bare"
-title = "Bare"
-command = ["tool.exe", "/d", "/c", "slot.cmd", "bare"]
-
-[[panes]]
-id = "path"
-title = "Path"
-command = ["cmd.exe", "/d", "/c", "slot.cmd", "path"]
-
-[[panes]]
-id = "absolute"
-title = "Absolute"
-command = ['{}', "/d", "/c", "slot.cmd", "absolute"]
-
-[[panes]]
-id = "long"
-title = "Long executable"
-command = ['./{}', "{}"]
-
-[[panes]]
-id = "default"
-title = "Default cwd"
-command = ["cmd.exe", "/d", "/c", "slot.cmd", "default"]
-"#,
-                tool.display(),
-                long_where_relative,
-                where_probe
-            ),
-        );
-        link_manifest(&mut app, &root);
-
-        for (entrypoint, cwd) in [
-            ("explicit", Some(&child_cwd)),
-            ("bare", Some(&child_cwd)),
-            ("path", Some(&child_cwd)),
-            ("absolute", Some(&child_cwd)),
-            ("long", Some(&child_cwd)),
-            ("default", None),
-        ] {
-            let expected_cwd = cwd.unwrap_or(&root);
-            let open = app.handle_api_request(Request {
-                id: format!("pane-open-{entrypoint}"),
-                method: Method::PluginPaneOpen(PluginPaneOpenParams {
-                    plugin_id: "example.pane-paths".into(),
-                    entrypoint: entrypoint.into(),
-                    placement: Some(PluginPanePlacement::Split),
-                    width: None,
-                    height: None,
-                    workspace_id: None,
-                    target_pane_id: None,
-                    direction: None,
-                    cwd: cwd.map(|path| path.display().to_string()),
-                    focus: false,
-                    env: std::collections::HashMap::new(),
-                }),
-            });
-            let ResponseResult::PluginPaneOpened { plugin_pane } = response_result(&open) else {
-                panic!("failed to open {entrypoint} plugin pane: {open}");
-            };
-            if entrypoint == "long" {
-                let Some((ws_idx, pane_id)) = app.parse_pane_id(&plugin_pane.pane.pane_id) else {
-                    panic!("opened pane id should parse");
-                };
-                let runtime = app
-                    .state
-                    .runtime_for_pane_in_workspace(&app.terminal_runtimes, ws_idx, pane_id)
-                    .expect("long executable pane runtime");
-                let expected = child_cwd.join(where_probe).canonicalize().unwrap();
-                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-                loop {
-                    // The pane is a narrow split, so the long path wraps across many rows.
-                    let text = runtime.recent_unwrapped_text(400);
-                    if text.lines().any(|line| {
-                        std::fs::canonicalize(line.trim()).is_ok_and(|path| path == expected)
-                    }) {
-                        break;
-                    }
-                    assert!(
-                        std::time::Instant::now() < deadline,
-                        "long where.exe output missing from pane: {text:?}"
-                    );
-                    std::thread::sleep(std::time::Duration::from_millis(10));
-                }
-                continue;
-            }
-            let capture = read_capture_when_ready(
-                &expected_cwd.join(format!("capture-{entrypoint}.txt")),
-                || {},
-            );
-            let mut lines = capture.lines();
-            assert_eq!(lines.next(), Some(entrypoint));
-            let actual_cwd = std::fs::canonicalize(lines.next().expect("captured cwd")).unwrap();
-            assert_eq!(actual_cwd, expected_cwd.canonicalize().unwrap());
-        }
-
-        for (_, runtime) in app.terminal_runtimes.drain() {
-            runtime.shutdown();
-        }
-        // PTY actor shutdown is queued, so its Windows handles can outlive `shutdown()`.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        loop {
-            match std::fs::remove_dir_all(&cleanup_root) {
-                Ok(()) => break,
-                Err(error) => {
-                    assert!(
-                        std::time::Instant::now() < deadline,
-                        "failed to remove {} after runtime shutdown: {error}",
-                        cleanup_root.display()
-                    );
-                    std::thread::sleep(std::time::Duration::from_millis(10));
-                }
-            }
-        }
     }
 
     #[cfg(target_os = "linux")]
@@ -2507,7 +2338,6 @@ command = ["sh", "-c", "printf %s ${{HERDR_PANE_ID-unset}} > '{}'; sleep 1"]
             Some(vec![
                 crate::api::schema::PluginPlatform::Linux,
                 crate::api::schema::PluginPlatform::Macos,
-                crate::api::schema::PluginPlatform::Windows,
             ])
         );
 
@@ -3343,7 +3173,7 @@ id = "example.link-order"
 name = "Link Order"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[actions]]
 id = "specific"
@@ -3390,7 +3220,7 @@ id = "example.bad-links"
 name = "Bad Links"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[actions]]
 id = "open"
@@ -3433,7 +3263,7 @@ id = "example.bad-link-action"
 name = "Bad Link Action"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[actions]]
 id = "open"
@@ -3891,7 +3721,7 @@ id = "example.platforms"
 name = "Platforms"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos"]
+platforms = ["linux", "macos", "beos"]
 
 [[actions]]
 id = "run"
@@ -3899,26 +3729,55 @@ title = "Run"
 command = ["./run.sh"]
 
 [[actions]]
-id = "run-win"
-title = "Run Windows"
-platforms = ["windows"]
-command = ["run.bat"]
+id = "run-linux"
+title = "Run Linux"
+platforms = ["linux"]
+command = ["run-linux"]
+
+[[actions]]
+id = "run-elsewhere"
+title = "Run Elsewhere"
+platforms = ["beos"]
+command = ["run-elsewhere"]
 "#,
         )
         .unwrap();
 
         let plugin = load_plugin_manifest(&root.display().to_string(), true).unwrap();
         use crate::api::schema::PluginPlatform;
+        let other = PluginPlatform::Other("beos".into());
+        let api_round_trip: PluginPlatform = serde_json::from_str(r#""beos""#).unwrap();
+        assert_eq!(api_round_trip, other);
+        assert_eq!(serde_json::to_string(&api_round_trip).unwrap(), r#""beos""#);
         assert_eq!(
             plugin.platforms,
-            Some(vec![PluginPlatform::Linux, PluginPlatform::Macos])
+            Some(vec![PluginPlatform::Linux, PluginPlatform::Macos, other])
         );
         // Action without own platforms inherits from plugin level
         let run = plugin.actions.iter().find(|a| a.id == "run").unwrap();
         assert!(run.platforms.is_none());
+        ensure_platform_supported(
+            effective_platforms(&run.platforms, &plugin.platforms),
+            "run",
+        )
+        .unwrap();
+        let elsewhere = plugin
+            .actions
+            .iter()
+            .find(|a| a.id == "run-elsewhere")
+            .unwrap();
+        assert_eq!(
+            ensure_platform_supported(
+                effective_platforms(&elsewhere.platforms, &plugin.platforms),
+                "run-elsewhere",
+            )
+            .unwrap_err()
+            .0,
+            "platform_unsupported"
+        );
         // Action with own platforms has them set
-        let run_win = plugin.actions.iter().find(|a| a.id == "run-win").unwrap();
-        assert_eq!(run_win.platforms, Some(vec![PluginPlatform::Windows]));
+        let run_linux = plugin.actions.iter().find(|a| a.id == "run-linux").unwrap();
+        assert_eq!(run_linux.platforms, Some(vec![PluginPlatform::Linux]));
         // No missing-platforms warning because platforms is declared
         assert!(
             plugin.warnings.is_empty(),
@@ -3934,7 +3793,7 @@ command = ["run.bat"]
         use crate::api::schema::PluginPlatform;
         let plugin_platforms = Some(vec![PluginPlatform::Linux, PluginPlatform::Macos]);
         let no_override: Option<Vec<PluginPlatform>> = None;
-        let action_override = Some(vec![PluginPlatform::Windows]);
+        let action_override = Some(vec![PluginPlatform::Linux]);
 
         // No action-level platforms → inherit from plugin
         assert_eq!(
@@ -3959,9 +3818,9 @@ command = ["run.bat"]
         // Declare only platforms that are NOT the current build target so the
         // invoke is guaranteed to be rejected regardless of which OS this runs on.
         let excluded_platforms = if cfg!(target_os = "linux") {
-            r#"platforms = ["macos", "windows"]"#
+            r#"platforms = ["macos"]"#
         } else if cfg!(target_os = "macos") {
-            r#"platforms = ["linux", "windows"]"#
+            r#"platforms = ["linux"]"#
         } else {
             r#"platforms = ["linux", "macos"]"#
         };
@@ -4024,9 +3883,9 @@ command = ["act"]
 
         // Plugin declares all platforms; action declares only the non-current platforms.
         let excluded_platforms = if cfg!(target_os = "linux") {
-            r#"platforms = ["macos", "windows"]"#
+            r#"platforms = ["macos"]"#
         } else if cfg!(target_os = "macos") {
-            r#"platforms = ["linux", "windows"]"#
+            r#"platforms = ["linux"]"#
         } else {
             r#"platforms = ["linux", "macos"]"#
         };
@@ -4039,7 +3898,7 @@ id = "example.override"
 name = "Override"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[actions]]
 id = "act"
@@ -4148,7 +4007,7 @@ id = "example.badplatform"
 name = "Bad Platform"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "beos"]
+platforms = ["linux", "bad platform"]
 
 [[actions]]
 id = "act"
@@ -4159,10 +4018,13 @@ command = ["act"]
         .unwrap();
 
         let result = load_plugin_manifest(&root.display().to_string(), true);
-        assert!(result.is_err(), "expected parse error for unknown platform");
+        assert!(
+            result.is_err(),
+            "expected parse error for malformed platform"
+        );
         let (_, msg) = result.unwrap_err();
         assert!(
-            msg.contains("beos") || msg.contains("platform"),
+            msg.contains("bad platform"),
             "error message should mention the bad platform: {msg}"
         );
 
@@ -4185,8 +4047,8 @@ platforms = ["linux", "macos"]
 [[actions]]
 id = "act"
 title = "Act"
-platforms = ["windows"]
-command = ["act.exe"]
+platforms = ["linux"]
+command = ["act"]
 "#,
         )
         .unwrap();
@@ -4199,7 +4061,7 @@ command = ["act.exe"]
         );
         assert_eq!(
             plugin.actions[0].platforms,
-            Some(vec![PluginPlatform::Windows])
+            Some(vec![PluginPlatform::Linux])
         );
 
         let registry_dir = unique_temp_path("platform-rt-registry");
@@ -4214,7 +4076,7 @@ command = ["act.exe"]
         );
         assert_eq!(
             loaded[0].actions[0].platforms,
-            Some(vec![PluginPlatform::Windows])
+            Some(vec![PluginPlatform::Linux])
         );
 
         let _ = std::fs::remove_dir_all(root);

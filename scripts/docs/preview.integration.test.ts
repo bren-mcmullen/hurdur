@@ -7,10 +7,7 @@ import { tmpdir } from 'node:os';
 const script = resolve(import.meta.dir, 'preview.mjs');
 const temporaryDirectories: string[] = [];
 
-// The fixture shells out to node and git many times. A healthy Windows runner
-// finishes in seconds, but a degraded one can run an order of magnitude slower,
-// so keep a generous ceiling instead of making the suite a load-sensitive flake.
-const fixtureTimeoutMs = process.platform === 'win32' ? 120_000 : 30_000;
+const fixtureTimeoutMs = 30_000;
 
 afterEach(async () => {
   await Promise.all(
@@ -37,6 +34,24 @@ describe('preview documentation snapshots', () => {
     await expect(read(root, 'docs/preview/website/stale.mdx')).rejects.toThrow();
   }, fixtureTimeoutMs);
 
+  test('checks a fork-edited snapshot against its recorded tree', async () => {
+    const root = await fixture();
+    const commit = git(root, ['rev-parse', 'HEAD']).trim();
+    runScript(root, ['snapshot', commit]);
+    const page = 'docs/preview/website/src/content/docs/index.mdx';
+    await write(root, page, 'fork preview\n');
+    git(root, ['add', 'docs/preview/website']);
+    const staged = git(root, ['write-tree']).trim();
+    const docsTree = git(root, ['rev-parse', staged + ':docs/preview/website']).trim();
+    await writeManifest(root, commit, docsTree);
+    runScript(root, ['check']);
+    await write(root, page, 'drift\n');
+    expect(() => runScript(root, ['check'])).toThrow();
+    runScript(root, ['snapshot', commit]);
+    expect(await read(root, page)).toBe('fork preview\n');
+    runScript(root, ['check']);
+  }, fixtureTimeoutMs);
+
   test('rejects snapshot drift', async () => {
     const root = await fixture();
     const commit = git(root, ['rev-parse', 'HEAD']).trim();
@@ -61,7 +76,7 @@ async function fixture() {
   return root;
 }
 
-async function writeManifest(root: string, commit: string) {
+async function writeManifest(root: string, commit: string, docsTree?: string) {
   await write(
     root,
     'distribution/preview.json',
@@ -70,7 +85,7 @@ async function writeManifest(root: string, commit: string) {
       channel: 'preview',
       build_id: 'test-build',
       commit,
-      builds: { 'test-build': { commit, tag: 'preview-test-build' } },
+      builds: { 'test-build': { commit, tag: 'preview-test-build', docs_tree: docsTree } },
     })}\n`,
   );
 }

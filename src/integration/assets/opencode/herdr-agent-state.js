@@ -2,7 +2,7 @@
 // managed by herdr; reinstalling or updating the integration overwrites this file.
 // add custom hooks/plugins beside this file instead of editing it.
 // HERDR_INTEGRATION_ID=opencode
-// HERDR_INTEGRATION_VERSION=13
+// HERDR_INTEGRATION_VERSION=14
 
 import net from "node:net";
 
@@ -66,8 +66,6 @@ function requestOnce(method, params) {
     return Promise.resolve();
   }
 
-  const socketEndpoint =
-    process.platform === "win32" ? `\\\\.\\pipe\\${socketPath}` : socketPath;
 
   const requestId = `${SOURCE}:${Date.now()}:${Math.floor(Math.random() * 1_000_000)
     .toString()
@@ -85,7 +83,7 @@ function requestOnce(method, params) {
   };
 
   return new Promise((resolve) => {
-    const client = net.createConnection(socketEndpoint, () => {
+    const client = net.createConnection(socketPath, () => {
       client.write(`${JSON.stringify(request)}\n`);
     });
 

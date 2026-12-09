@@ -11,7 +11,7 @@ from scripts import release
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="herdr-release-", dir="/var/tmp" if os.name != "nt" else None)
+        self.temp = tempfile.TemporaryDirectory(prefix="herdr-release-", dir="/var/tmp")
         self.addCleanup(self.temp.cleanup)
         self.previous_cwd = Path.cwd()
         os.chdir(self.temp.name)
@@ -91,11 +91,10 @@ class ReleaseTests(unittest.TestCase):
             self.put(path, "release prose\n")
         candidate = self.prepare()
         release.validate_diff(self.preview, candidate, "1.0.1")
-        if os.name != "nt":
-            Path("CHANGELOG.md").unlink()
-            Path("CHANGELOG.md").symlink_to("src/main.rs")
-            with self.assertRaisesRegex(ValueError, "regular files"):
-                release.validate_diff(self.preview, self.commit("symlink"))
+        Path("CHANGELOG.md").unlink()
+        Path("CHANGELOG.md").symlink_to("src/main.rs")
+        with self.assertRaisesRegex(ValueError, "regular files"):
+            release.validate_diff(self.preview, self.commit("symlink"))
 
     def test_required_release_files_cannot_be_deleted_but_website_pages_can(self):
         for path in ("docs/next/CHANGELOG.md", "skills/herdr/SKILL.md"):

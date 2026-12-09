@@ -221,23 +221,12 @@ fn write_frame(
     stopped: &AtomicBool,
 ) -> io::Result<()> {
     let deadline = Instant::now() + WRITE_TIMEOUT;
-    #[cfg(windows)]
-    let mut deadline = deadline;
     while !frame.is_empty() && !stopped.load(Ordering::Acquire) {
-        // Match interprocess's 512-byte pipe buffer hint: larger nonblocking Windows
-        // writes can make no progress when the peer polls instead of blocking on read.
-        #[cfg(windows)]
-        let chunk = &frame[..frame.len().min(512)];
-        #[cfg(not(windows))]
         let chunk = frame;
         match writer.write(chunk) {
             Ok(0) => {}
             Ok(written) => {
                 frame = &frame[written..];
-                #[cfg(windows)]
-                {
-                    deadline = Instant::now() + WRITE_TIMEOUT;
-                }
                 continue;
             }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
@@ -375,8 +364,6 @@ mod tests {
             done.send((first, second)).unwrap();
         });
         let input = ClientMessage::Input {
-            // Comfortably above MAX_BATCH_BYTES, but small enough that the polling peer's
-            // Windows 2ms read cadence drains it well within the flush deadline under CI load.
             data: vec![b'x'; 256 * 1024],
         };
         transport.send(&input).unwrap();

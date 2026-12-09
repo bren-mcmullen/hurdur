@@ -2,7 +2,6 @@ const std = @import("std");
 const builtin = @import("builtin");
 const global = @import("../global.zig");
 const posix = std.posix;
-const windows = @import("windows.zig");
 
 const log = std.log.scoped(.os);
 
@@ -59,39 +58,14 @@ pub fn restoreMaxFiles(lim: rlimit) void {
 /// path separator is stripped so callers can safely join with their
 /// own separator (e.g. `"{tmp}/{name}"`).
 ///
-/// On Windows this calls `GetTempPathW` and allocates a UTF-8 copy
-/// (or duplicates a hard-fallback string if the syscall fails). On
-/// POSIX this returns `$TMPDIR`/`$TMP` (or `"/tmp"` as a fallback)
-/// without allocating. Always pair with `freeTmpDir` to release any
-/// allocation.
-pub fn allocTmpDir(allocator: std.mem.Allocator, environ: std.process.Environ) std.mem.Allocator.Error![]const u8 {
-    if (builtin.os.tag == .windows) {
-        // GetTempPathW guarantees the result fits in MAX_PATH+1.
-        var buf: [windows.MAX_PATH + 1:0]u16 = undefined;
-        const len = windows.exp.kernel32.GetTempPathW(buf.len, &buf);
-        if (len > 0) {
-            // Trim the UTF-16 string before encoding as UT8-8 so that the
-            // returned slice's length matches its underlying allocation.
-            const trimmed = std.mem.trimEnd(u16, buf[0..len], &.{std.fs.path.sep});
-            if (std.unicode.utf16LeToUtf8Alloc(allocator, trimmed)) |utf8| {
-                return utf8;
-            } else |e| switch (e) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => log.warn("failed to convert temp dir path from windows string: {}", .{e}),
-            }
-        }
-        return allocator.dupe(u8, "C:\\Windows\\Temp");
-    }
+pub fn allocTmpDir(_: std.mem.Allocator, environ: std.process.Environ) std.mem.Allocator.Error![]const u8 {
     const tmpdir = environ.getPosix("TMPDIR") orelse environ.getPosix("TMP") orelse return "/tmp";
     return std.mem.trimEnd(u8, tmpdir, &.{std.fs.path.sep});
 }
 
 /// Free a path returned by `allocTmpDir` if it allocated memory.
 /// This is a no-op on POSIX.
-pub fn freeTmpDir(allocator: std.mem.Allocator, dir: []const u8) void {
-    if (builtin.os.tag != .windows) return;
-    allocator.free(dir);
-}
+pub fn freeTmpDir(_: std.mem.Allocator, _: []const u8) void {}
 
 const random_basename_bytes = 16;
 const b64_encoder = std.base64.url_safe_no_pad.Encoder;

@@ -10,8 +10,7 @@ use serde_json::{json as serde_json_value, Map, Value};
 
 use super::command::hook_command;
 use super::config_edit::{
-    ensure_command_hook, ensure_hooks_object, hook_command_variants, hooks_object_if_present,
-    is_matching_command_hook,
+    ensure_command_hook, ensure_hooks_object, hooks_object_if_present, is_matching_command_hook,
 };
 
 // Claude's documented SessionStart sources. Grok imports Claude hooks but uses
@@ -343,7 +342,7 @@ fn removal_commands(policy: &HookRemoval, hook_path: &Path) -> Vec<String> {
     policy
         .actions
         .iter()
-        .flat_map(|action| hook_command_variants(hook_path, Some(action)))
+        .map(|action| hook_command(hook_path, Some(action)))
         .collect()
 }
 

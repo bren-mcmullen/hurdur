@@ -14,8 +14,6 @@ impl SessionConfig {
         // Keep Unix socket paths below the host's length limit.
         #[cfg(unix)]
         let base = PathBuf::from("/tmp");
-        #[cfg(not(unix))]
-        let base = std::env::temp_dir();
         let root = base.join(format!(
             "hs-delete-{}-{}-{}",
             std::process::id(),

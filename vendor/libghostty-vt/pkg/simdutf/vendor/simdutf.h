@@ -13,11 +13,7 @@
 #endif
 
 #ifndef SIMDUTF_CPLUSPLUS
-  #if defined(_MSVC_LANG) && !defined(__clang__)
-    #define SIMDUTF_CPLUSPLUS (_MSC_VER == 1900 ? 201103L : _MSVC_LANG)
-  #else
     #define SIMDUTF_CPLUSPLUS __cplusplus
-  #endif
 #endif
 
 // C++ 26
@@ -70,10 +66,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#ifndef _WIN32
   // strcasecmp, strncasecmp
   #include <strings.h>
-#endif
 
 #if defined(__apple_build_version__)
   #if __apple_build_version__ < 14000000
@@ -103,8 +97,6 @@
 
 #if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__)
   #define SIMDUTF_IS_BIG_ENDIAN (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
-#elif defined(_WIN32)
-  #define SIMDUTF_IS_BIG_ENDIAN 0
 #else
   #if defined(__APPLE__) ||                                                    \
       defined(__FreeBSD__) // defined __BYTE_ORDER__ && defined
@@ -139,37 +131,11 @@
  * At this point in time, SIMDUTF_IS_BIG_ENDIAN is defined.
  */
 
-#ifdef _MSC_VER
-  #define SIMDUTF_VISUAL_STUDIO 1
-  /**
-   * We want to differentiate carefully between
-   * clang under visual studio and regular visual
-   * studio.
-   *
-   * Under clang for Windows, we enable:
-   *  * target pragmas so that part and only part of the
-   *     code gets compiled for advanced instructions.
-   *
-   */
-  #ifdef __clang__
-    // clang under visual studio
-    #define SIMDUTF_CLANG_VISUAL_STUDIO 1
-  #else
-    // just regular visual studio (best guess)
-    #define SIMDUTF_REGULAR_VISUAL_STUDIO 1
-  #endif // __clang__
-#endif   // _MSC_VER
 
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  // https://en.wikipedia.org/wiki/C_alternative_tokens
-  // This header should have no effect, except maybe
-  // under Visual Studio.
-  #include <iso646.h>
-#endif
 
-#if (defined(__x86_64__) || defined(_M_AMD64)) && !defined(_M_ARM64EC)
+#if (defined(__x86_64__))
   #define SIMDUTF_IS_X86_64 1
-#elif defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
+#elif defined(__aarch64__)
   #define SIMDUTF_IS_ARM64 1
 #elif defined(__PPC64__) || defined(_M_PPC64)
   #if defined(__VEC__) && defined(__ALTIVEC__)
@@ -235,9 +201,9 @@
 
   // We do not support 32-bit platforms, but it can be
   // handy to identify them.
-  #if defined(_M_IX86) || defined(__i386__)
+  #if defined(__i386__)
     #define SIMDUTF_IS_X86_32BITS 1
-  #elif defined(__arm__) || defined(_M_ARM)
+  #elif defined(__arm__)
     #define SIMDUTF_IS_ARM_32BITS 1
   #elif defined(__PPC__) || defined(_M_PPC)
     #define SIMDUTF_IS_PPC_32BITS 1
@@ -317,21 +283,12 @@
   #endif
 #endif
 
-#ifdef SIMDUTF_VISUAL_STUDIO
-  // This is one case where we do not distinguish between
-  // regular visual studio and clang under visual studio.
-  // clang under Windows has _stricmp (like visual studio) but not strcasecmp
-  // (as clang normally has)
-  #define simdutf_strcasecmp _stricmp
-  #define simdutf_strncasecmp _strnicmp
-#else
   // The strcasecmp, strncasecmp, and strcasestr functions do not work with
   // multibyte strings (e.g. UTF-8). So they are only useful for ASCII in our
   // context.
   // https://www.gnu.org/software/libunistring/manual/libunistring.html#char-_002a-strings
   #define simdutf_strcasecmp strcasecmp
   #define simdutf_strncasecmp strncasecmp
-#endif
 
 #if defined(__GNUC__) && !defined(__clang__)
   #if __GNUC__ >= 11
@@ -449,47 +406,6 @@
   #define simdutf_log_assert(cond, msg)
 #endif
 
-#if defined(SIMDUTF_REGULAR_VISUAL_STUDIO)
-  #define SIMDUTF_DEPRECATED __declspec(deprecated)
-
-  #define simdutf_really_inline __forceinline // really inline in release mode
-  #define simdutf_always_inline __forceinline // always inline, no matter what
-  #define simdutf_never_inline __declspec(noinline)
-
-  #define simdutf_unused
-  #define simdutf_warn_unused
-
-  #ifndef simdutf_likely
-    #define simdutf_likely(x) x
-  #endif
-  #ifndef simdutf_unlikely
-    #define simdutf_unlikely(x) x
-  #endif
-
-  #define SIMDUTF_PUSH_DISABLE_WARNINGS __pragma(warning(push))
-  #define SIMDUTF_PUSH_DISABLE_ALL_WARNINGS __pragma(warning(push, 0))
-  #define SIMDUTF_DISABLE_VS_WARNING(WARNING_NUMBER)                           \
-    __pragma(warning(disable : WARNING_NUMBER))
-  // Get rid of Intellisense-only warnings (Code Analysis)
-  // Though __has_include is C++17, it is supported in Visual Studio 2017 or
-  // better (_MSC_VER>=1910).
-  #ifdef __has_include
-    #if __has_include(<CppCoreCheck\Warnings.h>)
-      #include <CppCoreCheck\Warnings.h>
-      #define SIMDUTF_DISABLE_UNDESIRED_WARNINGS                               \
-        SIMDUTF_DISABLE_VS_WARNING(ALL_CPPCORECHECK_WARNINGS)
-    #endif
-  #endif
-
-  #ifndef SIMDUTF_DISABLE_UNDESIRED_WARNINGS
-    #define SIMDUTF_DISABLE_UNDESIRED_WARNINGS
-  #endif
-
-  #define SIMDUTF_DISABLE_DEPRECATED_WARNING SIMDUTF_DISABLE_VS_WARNING(4996)
-  #define SIMDUTF_DISABLE_STRICT_OVERFLOW_WARNING
-  #define SIMDUTF_POP_DISABLE_WARNINGS __pragma(warning(pop))
-  #define SIMDUTF_DISABLE_UNUSED_WARNING
-#else // SIMDUTF_REGULAR_VISUAL_STUDIO
   #if defined(__OPTIMIZE__) || defined(NDEBUG)
     #define simdutf_really_inline inline __attribute__((always_inline))
   #else
@@ -529,12 +445,7 @@
   #define SIMDUTF_PRAGMA(P) _Pragma(#P)
   #define SIMDUTF_DISABLE_GCC_WARNING(WARNING)                                 \
     SIMDUTF_PRAGMA(GCC diagnostic ignored #WARNING)
-  #if defined(SIMDUTF_CLANG_VISUAL_STUDIO)
-    #define SIMDUTF_DISABLE_UNDESIRED_WARNINGS                                 \
-      SIMDUTF_DISABLE_GCC_WARNING(-Wmicrosoft-include)
-  #else
     #define SIMDUTF_DISABLE_UNDESIRED_WARNINGS
-  #endif
   #define SIMDUTF_DISABLE_DEPRECATED_WARNING                                   \
     SIMDUTF_DISABLE_GCC_WARNING(-Wdeprecated-declarations)
   #define SIMDUTF_DISABLE_STRICT_OVERFLOW_WARNING                              \
@@ -546,7 +457,6 @@
     SIMDUTF_DISABLE_GCC_WARNING(-Wunused-const-variable)
   // clang-format on
 
-#endif // MSC_VER
 
 // Will evaluate to constexpr in C++23 or later. This makes it possible to mark
 // functions constexpr if the "if consteval" feature is available to use.
@@ -557,42 +467,8 @@
 #endif
 
 #ifndef SIMDUTF_DLLIMPORTEXPORT
-  #if defined(SIMDUTF_VISUAL_STUDIO) // Visual Studio
-                                     /**
-                                      * Windows users need to do some extra work when building
-                                      * or using a dynamic library (DLL). When building, we need
-                                      * to set SIMDUTF_DLLIMPORTEXPORT to __declspec(dllexport).
-                                      * When *using* the DLL, the user needs to set
-                                      * SIMDUTF_DLLIMPORTEXPORT __declspec(dllimport).
-                                      *
-                                      * Static libraries not need require such work.
-                                      *
-                                      * It does not matter here whether you are using
-                                      * the regular visual studio or clang under visual
-                                      * studio, you still need to handle these issues.
-                                      *
-                                      * Non-Windows systems do not have this complexity.
-                                      */
-    #if SIMDUTF_BUILDING_WINDOWS_DYNAMIC_LIBRARY
 
-      // We set SIMDUTF_BUILDING_WINDOWS_DYNAMIC_LIBRARY when we build a DLL
-      // under Windows. It should never happen that both
-      // SIMDUTF_BUILDING_WINDOWS_DYNAMIC_LIBRARY and
-      // SIMDUTF_USING_WINDOWS_DYNAMIC_LIBRARY are set.
-      #define SIMDUTF_DLLIMPORTEXPORT __declspec(dllexport)
-    #elif SIMDUTF_USING_WINDOWS_DYNAMIC_LIBRARY
-      // Windows user who call a dynamic library should set
-      // SIMDUTF_USING_WINDOWS_DYNAMIC_LIBRARY to 1.
-
-      #define SIMDUTF_DLLIMPORTEXPORT __declspec(dllimport)
-    #else
-      // We assume by default static linkage
-      #define SIMDUTF_DLLIMPORTEXPORT
-    #endif
-  #else // defined(SIMDUTF_VISUAL_STUDIO)
-    // Non-Windows systems do not have this complexity.
     #define SIMDUTF_DLLIMPORTEXPORT
-  #endif // defined(SIMDUTF_VISUAL_STUDIO)
 #endif
 
 #if SIMDUTF_MAYBE_UNUSED_AVAILABLE
@@ -1014,9 +890,7 @@ POSSIBILITY OF SUCH DAMAGE.
 
 #include <cstdint>
 #include <cstdlib>
-#if defined(_MSC_VER)
-  #include <intrin.h>
-#elif defined(HAVE_GCC_GET_CPUID) && defined(USE_GCC_GET_CPUID)
+#if   defined(HAVE_GCC_GET_CPUID) && defined(USE_GCC_GET_CPUID)
   #include <cpuid.h>
 #endif
 
@@ -1105,13 +979,13 @@ static inline uint32_t detect_supported_architectures() {
   return host_isa;
 }
 
-#elif defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
+#elif defined(__aarch64__)
 
 static inline uint32_t detect_supported_architectures() {
   return instruction_set::NEON;
 }
 
-#elif defined(__x86_64__) || defined(_M_AMD64) // x64
+#elif defined(__x86_64__) // x64
 
 namespace {
 namespace cpuid_bit {
@@ -1160,14 +1034,7 @@ constexpr uint64_t avx512_saved =
 
 static inline void cpuid(uint32_t *eax, uint32_t *ebx, uint32_t *ecx,
                          uint32_t *edx) {
-  #if defined(_MSC_VER)
-  int cpu_info[4];
-  __cpuidex(cpu_info, *eax, *ecx);
-  *eax = cpu_info[0];
-  *ebx = cpu_info[1];
-  *ecx = cpu_info[2];
-  *edx = cpu_info[3];
-  #elif defined(HAVE_GCC_GET_CPUID) && defined(USE_GCC_GET_CPUID)
+  #if   defined(HAVE_GCC_GET_CPUID) && defined(USE_GCC_GET_CPUID)
   uint32_t level = *eax;
   __get_cpuid(level, eax, ebx, ecx, edx);
   #else
@@ -1181,13 +1048,9 @@ static inline void cpuid(uint32_t *eax, uint32_t *ebx, uint32_t *ecx,
 }
 
 static inline uint64_t xgetbv() {
-  #if defined(_MSC_VER)
-  return _xgetbv(0);
-  #else
   uint32_t xcr0_lo, xcr0_hi;
   asm volatile("xgetbv\n\t" : "=a"(xcr0_lo), "=d"(xcr0_hi) : "c"(0));
   return xcr0_lo | ((uint64_t)xcr0_hi << 32);
-  #endif
 }
 
 static inline uint32_t detect_supported_architectures() {

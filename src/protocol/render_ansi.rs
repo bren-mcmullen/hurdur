@@ -13,8 +13,7 @@
 //!    and position from `frame.cursor`.
 //! 6. On platforms that need it, repeat the final cursor anchor after ending
 //!    synchronized output so external IMEs can place candidate windows at the
-//!    real input position. Windows Terminal exposes that repeat as visible
-//!    cursor movement during active TUI repaints, so Windows skips it.
+//!    real input position.
 //!
 //! Escape sequences used:
 //! - `CSI H` (CUP) — move cursor to (row, col)
@@ -728,20 +727,13 @@ fn blit_frame_to_with_cursor_memory_and_clear_policy(
     // Some native IMEs track candidate-window placement from normal terminal
     // cursor updates and may not observe cursor moves emitted inside synchronized
     // output. Re-emit only the resolved final cursor anchor after the sync block
-    // on targets that need it; Windows Terminal exposes that repeat as cursor
-    // movement during active TUI repaints.
+    // on targets that need it.
     if repeat_ime_anchor {
         write_ime_anchor_cursor_state(&mut writer, host_cursor);
     }
     let _ = writer.flush();
 }
 
-#[cfg(windows)]
-fn repeat_ime_anchor_after_sync() -> bool {
-    false
-}
-
-#[cfg(not(windows))]
 fn repeat_ime_anchor_after_sync() -> bool {
     true
 }

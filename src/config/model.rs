@@ -47,15 +47,7 @@ impl Default for UpdateConfig {
 }
 
 fn default_update_channel() -> UpdateChannelConfig {
-    default_update_channel_for_build(cfg!(windows), crate::build_info::is_preview())
-}
-
-fn default_update_channel_for_build(is_windows: bool, is_preview: bool) -> UpdateChannelConfig {
-    if is_windows && is_preview {
-        UpdateChannelConfig::Preview
-    } else {
-        UpdateChannelConfig::Stable
-    }
+    UpdateChannelConfig::Stable
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
@@ -1039,9 +1031,6 @@ impl ImeCursorShape {
 #[derive(Debug, Deserialize)]
 #[serde(default)]
 pub struct ServerConfig {
-    /// Windows: allow ordinary same-account clients to control an elevated server. Default: false.
-    #[cfg(windows)]
-    pub allow_unelevated_clients: bool,
     /// Virtual terminal width used when no client is attached. Default: 120.
     pub headless_cols: u16,
     /// Virtual terminal height used when no client is attached. Default: 40.
@@ -1108,11 +1097,7 @@ pub struct ExperimentalConfig {
     /// While prefix mode is active, temporarily switch the host input source
     /// to an ASCII-capable mode so prefix commands are read as ASCII even when
     /// an IME is active, then restore the previous input source when prefix
-    /// mode exits. On macOS this selects the ASCII-capable keyboard layout; on
-    /// Windows it switches the IME to English (ASCII) input. Windows support is
-    /// currently limited to the Korean IME; with an IME for any other language,
-    /// the input source is left unchanged. macOS and Windows only; a no-op
-    /// elsewhere and a best-effort no-op if the switch fails.
+    /// mode exits. On macOS this selects the ASCII-capable keyboard layout if available.
     /// Default: false.
     pub switch_ascii_input_source_in_prefix: bool,
 }
@@ -1314,8 +1299,6 @@ impl<'de> Deserialize<'de> for ToastConfig {
 impl Default for ServerConfig {
     fn default() -> Self {
         Self {
-            #[cfg(windows)]
-            allow_unelevated_clients: false,
             headless_cols: crate::config::DEFAULT_HEADLESS_COLS,
             headless_rows: crate::config::DEFAULT_HEADLESS_ROWS,
         }
@@ -1352,22 +1335,6 @@ manifest_check = false
         assert_eq!(config.update.channel.as_str(), "preview");
         assert!(!config.update.version_check);
         assert!(!config.update.manifest_check);
-    }
-
-    #[test]
-    fn update_channel_default_follows_windows_build_identity() {
-        assert_eq!(
-            default_update_channel_for_build(true, true),
-            UpdateChannelConfig::Preview
-        );
-        assert_eq!(
-            default_update_channel_for_build(true, false),
-            UpdateChannelConfig::Stable
-        );
-        assert_eq!(
-            default_update_channel_for_build(false, true),
-            UpdateChannelConfig::Stable
-        );
     }
 
     #[test]

@@ -283,9 +283,6 @@ fn installer_links_backs_up_reloads_and_preserves_symlinks() {
         std::os::unix::fs::symlink(&actual, &link).unwrap();
         link
     };
-    // Windows symlinks need Developer Mode or elevation; install into the file directly.
-    #[cfg(not(unix))]
-    let link = actual.clone();
     let install = || {
         checked(
             f.command()
@@ -313,10 +310,8 @@ fn installer_links_backs_up_reloads_and_preserves_symlinks() {
         .iter()
         .find(|c| c[0] == "plugin" && c[1] == "link")
         .unwrap();
-    // Herdr receives a plain path, never a Windows verbatim (\\?\) path.
     let root = PathBuf::from(linked[2].as_str().unwrap());
     assert!(root.join("herdr-plugin.toml").is_file());
-    assert!(!linked[2].as_str().unwrap().starts_with(r"\\?\"));
     assert!(calls.contains(&json!(["server", "reload-config"])));
     assert!(calls.contains(&json!([
         "plugin",
@@ -366,10 +361,6 @@ fn cli_transport_lists_agents_and_reports_doctor() {
     let f = Fixture::new();
     let mut list = f.command();
     list.arg("--list");
-    // Windows exposes a named pipe that the grid leaves to the Herdr CLI.
-    if cfg!(windows) {
-        list.env("HERDR_SOCKET_PATH", r"\\.\pipe\herdr-grid-missing");
-    }
     let agents: Vec<Value> = serde_json::from_slice(&checked(&mut list).unwrap().stdout).unwrap();
     assert_eq!(agents.len(), 2);
     let doctor: Value =

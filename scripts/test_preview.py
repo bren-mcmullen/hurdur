@@ -34,7 +34,6 @@ class PreviewNotesTests(unittest.TestCase):
                 notes=notes,
                 shas={
                     "linux-x86_64": "deadbeef",
-                    "windows-x86_64": "a" * 64,
                 },
                 retain=30,
                 endpoint_generation=77,
@@ -50,37 +49,12 @@ class PreviewNotesTests(unittest.TestCase):
                 data["assets"]["linux-x86_64"]["sha256"],
                 "deadbeef",
             )
-            self.assertEqual(
-                data["assets"]["windows-x86_64"]["url"],
-                "https://github.com/herdrdev/herdr/releases/download/preview-2026-06-02-abcdef123456/herdr-windows-x86_64.zip",
-            )
-            self.assertEqual(
-                data["assets"]["windows-x86_64"]["sha256"],
-                "a" * 64,
-            )
-            self.assertEqual(data["assets"]["windows-x86_64"]["format"], "zip")
+            self.assertEqual(set(data["assets"]), set(preview.ASSET_TARGETS))
             self.assertIn("2026-06-02-abcdef123456", data["builds"])
             self.assertEqual(
                 data["builds"]["2026-06-02-abcdef123456"]["endpoint_generation"],
                 77,
             )
-
-    def test_windows_preview_asset_requires_sha256(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaisesRegex(ValueError, "windows-x86_64 requires"):
-                preview.build_manifest(
-                    output=Path(tmp) / "preview.json",
-                    repo="herdrdev/herdr",
-                    tag="preview-test",
-                    build_id="test",
-                    commit="abcdef",
-                    built_at="2026-06-02T03:00:00Z",
-                    base_version="0.6.6",
-                    protocol=12,
-                    notes="test",
-                    shas={},
-                    retain=1,
-                )
 
     def test_preview_range_base_advances_to_stable_tag(self):
         with (

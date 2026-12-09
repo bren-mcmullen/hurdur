@@ -20,17 +20,13 @@ DEFAULT_LATEST_JSON_PATH = Path("distribution/latest.json")
 DEFAULT_PRODUCT_ANNOUNCEMENT_PATH = Path("docs/next/product-announcement.json")
 PROTOCOL_SOURCE_PATH = Path("src/protocol/wire.rs")
 ENDPOINT_PROTOCOL_SOURCE_PATH = Path("src/protocol/endpoint.rs")
-CORE_ASSET_TARGETS = (
+ASSET_TARGETS = (
     "linux-x86_64",
     "linux-aarch64",
     "macos-x86_64",
     "macos-aarch64",
 )
-ASSET_TARGETS = (*CORE_ASSET_TARGETS, "windows-x86_64")
-EXPECTED_ASSET_NAMES = {
-    **{target: f"herdr-{target}" for target in CORE_ASSET_TARGETS},
-    "windows-x86_64": "herdr-windows-x86_64.zip",
-}
+EXPECTED_ASSET_NAMES = {target: f"herdr-{target}" for target in ASSET_TARGETS}
 
 
 @dataclass(frozen=True)
@@ -189,19 +185,16 @@ def infer_protocol_from_notes(notes: str) -> int | None:
 def normalize_assets(
     value: Any,
     label: str,
-    required_targets: tuple[str, ...] = ASSET_TARGETS,
 ) -> dict[str, str]:
     if not isinstance(value, dict):
         raise ChangelogError(f"{label} must be an object")
 
-    missing_targets = [target for target in required_targets if target not in value]
+    missing_targets = [target for target in ASSET_TARGETS if target not in value]
     if missing_targets:
         raise ChangelogError(f"{label} is missing asset URL for {', '.join(missing_targets)}")
 
     normalized_assets: dict[str, str] = {}
     for target in ASSET_TARGETS:
-        if target not in value:
-            continue
         url = value.get(target)
         if not isinstance(url, str) or not url.strip():
             raise ChangelogError(f"{label} is missing asset URL for {target}")
@@ -212,19 +205,16 @@ def normalize_assets(
 def normalize_sha256(
     value: Any,
     label: str,
-    required_targets: tuple[str, ...] = ASSET_TARGETS,
 ) -> dict[str, str]:
     if not isinstance(value, dict):
         raise ChangelogError(f"{label} must be an object")
 
-    missing_targets = [target for target in required_targets if target not in value]
+    missing_targets = [target for target in ASSET_TARGETS if target not in value]
     if missing_targets:
         raise ChangelogError(f"{label} has invalid SHA-256 for {missing_targets[0]}")
 
     checksums: dict[str, str] = {}
     for target in ASSET_TARGETS:
-        if target not in value:
-            continue
         checksum = value.get(target)
         if not isinstance(checksum, str) or re.fullmatch(
             r"[0-9a-fA-F]{64}", checksum.strip()
@@ -273,7 +263,6 @@ def normalize_release_metadata(value: Any, label: str, version: str) -> dict[str
         metadata["assets"] = normalize_assets(
             value.get("assets"),
             f"{label}.assets",
-            required_targets=CORE_ASSET_TARGETS,
         )
     else:
         metadata["assets"] = default_release_assets(version)
@@ -281,7 +270,6 @@ def normalize_release_metadata(value: Any, label: str, version: str) -> dict[str
         metadata["sha256"] = normalize_sha256(
             value.get("sha256"),
             f"{label}.sha256",
-            required_targets=CORE_ASSET_TARGETS,
         )
     announcement = normalize_announcement(value.get("announcement"), label)
     if announcement is not None:
@@ -364,12 +352,12 @@ def build_latest_json(
 
 
 def default_release_assets(version: str, repo: str = DEFAULT_RELEASE_REPO) -> dict[str, str]:
-    """Return legacy release URLs for versions published before Windows stable assets."""
+    """Return legacy release URLs for versions published with the original asset layout."""
     normalized_version = normalize_version(version)
     tag = f"v{normalized_version}"
     return {
         target: f"https://github.com/{repo}/releases/download/{tag}/{EXPECTED_ASSET_NAMES[target]}"
-        for target in CORE_ASSET_TARGETS
+        for target in ASSET_TARGETS
     }
 
 
@@ -541,7 +529,6 @@ def archived_releases_from_current_manifest(manifest: dict[str, Any]) -> dict[st
             metadata["assets"] = normalize_assets(
                 assets,
                 "current root assets",
-                required_targets=CORE_ASSET_TARGETS,
             )
         else:
             metadata["assets"] = default_release_assets(normalized_version)
@@ -550,7 +537,6 @@ def archived_releases_from_current_manifest(manifest: dict[str, Any]) -> dict[st
             metadata["sha256"] = normalize_sha256(
                 sha256,
                 "current root sha256",
-                required_targets=CORE_ASSET_TARGETS,
             )
         announcement = normalize_announcement(manifest.get("announcement"), "current root")
         if announcement is not None:

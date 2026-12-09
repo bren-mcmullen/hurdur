@@ -4,8 +4,6 @@ use super::env::*;
 use super::file_ops::*;
 use super::registry::*;
 use super::targets::*;
-#[cfg(windows)]
-use super::test_support::symlink_file;
 use super::types::*;
 use super::version::*;
 use super::*;
@@ -14,40 +12,6 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
-
-#[test]
-fn windows_powershell_encoded_hook_command_preserves_script_invocation() {
-    use base64::Engine;
-
-    let hook_path = Path::new(r"C:\Users\O'Neil λ\App Data\hooks\herdr-agent-state.ps1");
-    let command = powershell_encoded_hook_command(hook_path, "session");
-    let encoded = command
-        .strip_prefix("powershell -NoProfile -ExecutionPolicy Bypass -EncodedCommand ")
-        .expect("encoded PowerShell command");
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(encoded)
-        .expect("base64 payload");
-    let mut chunks = bytes.chunks_exact(2);
-    let utf16 = chunks
-        .by_ref()
-        .map(|chunk| u16::from_le_bytes([chunk[0], chunk[1]]))
-        .collect::<Vec<_>>();
-    assert!(chunks.remainder().is_empty(), "UTF-16LE payload");
-    assert_eq!(
-        String::from_utf16(&utf16).expect("PowerShell script"),
-        r"& 'C:\Users\O''Neil λ\App Data\hooks\herdr-agent-state.ps1' session"
-    );
-}
-
-#[cfg(windows)]
-#[test]
-fn windows_antigravity_cli_hook_command_uses_encoded_powershell() {
-    let hook_path = Path::new(r"C:\Users\reporter\.gemini\config\hooks\herdr-agent-state.ps1");
-    assert_eq!(
-        antigravity_cli_hook_command(hook_path, "session"),
-        powershell_encoded_hook_command(hook_path, "session")
-    );
-}
 
 #[test]
 fn extract_version_triple_parses_common_outputs() {
@@ -138,8 +102,6 @@ fn clear_integration_path_env() {
     std::env::remove_var("OPENCODE_CONFIG_DIR");
     std::env::remove_var("XDG_CONFIG_HOME");
     std::env::remove_var("XDG_STATE_HOME");
-    #[cfg(windows)]
-    std::env::remove_var("APPDATA");
     std::env::remove_var(QODERCLI_CONFIG_DIR_ENV_VAR);
     std::env::remove_var(QWEN_HOME_ENV_VAR);
     std::env::remove_var(CURSOR_CONFIG_DIR_ENV_VAR);
@@ -197,122 +159,6 @@ fn unique_base_without_clearing_env() -> PathBuf {
     ))
 }
 
-#[cfg(windows)]
-#[test]
-fn home_dir_uses_userprofile_when_home_is_missing() {
-    let _lock = integration_env_lock();
-    let base = unique_base();
-    let previous_home = std::env::var_os("HOME");
-    let previous_userprofile = std::env::var_os("USERPROFILE");
-    std::env::remove_var("HOME");
-    std::env::set_var("USERPROFILE", &base);
-
-    assert_eq!(home_dir().unwrap(), base);
-
-    if let Some(home) = previous_home {
-        std::env::set_var("HOME", home);
-    }
-    if let Some(userprofile) = previous_userprofile {
-        std::env::set_var("USERPROFILE", userprofile);
-    } else {
-        std::env::remove_var("USERPROFILE");
-    }
-}
-
-#[cfg(windows)]
-#[test]
-fn windows_devin_dir_uses_appdata_without_xdg_override() {
-    let previous_appdata;
-    {
-        let _lock = integration_env_lock();
-        previous_appdata = std::env::var_os("APPDATA");
-        let previous_xdg = std::env::var_os("XDG_CONFIG_HOME");
-        let base = unique_base();
-        let appdata = base.join("appdata");
-        let xdg = base.join("xdg");
-        std::env::set_var("APPDATA", &appdata);
-
-        assert_eq!(devin_dir().unwrap(), appdata.join("devin"));
-
-        std::env::set_var("XDG_CONFIG_HOME", &xdg);
-        assert_eq!(devin_dir().unwrap(), xdg.join("devin"));
-
-        if let Some(value) = previous_xdg {
-            std::env::set_var("XDG_CONFIG_HOME", value);
-        } else {
-            std::env::remove_var("XDG_CONFIG_HOME");
-        }
-    }
-    {
-        let _lock = integration_env_lock();
-        assert_eq!(std::env::var_os("APPDATA"), previous_appdata);
-    }
-}
-
-#[cfg(windows)]
-#[test]
-fn windows_supports_portable_integrations() {
-    use crate::api::schema::IntegrationTarget;
-
-    assert!(integration_target_supported(IntegrationTarget::Hermes));
-    assert!(integration_target_supported(IntegrationTarget::Cursor));
-    assert!(integration_target_supported(IntegrationTarget::Devin));
-    assert!(integration_target_supported(IntegrationTarget::Mastracode));
-    assert!(integration_target_supported(IntegrationTarget::Grok));
-
-    assert!(integration_target_supported(IntegrationTarget::Pi));
-    assert!(integration_target_supported(IntegrationTarget::Omp));
-    assert!(integration_target_supported(IntegrationTarget::Claude));
-    assert!(integration_target_supported(IntegrationTarget::Codex));
-    assert!(integration_target_supported(IntegrationTarget::Copilot));
-    assert!(integration_target_supported(IntegrationTarget::Opencode));
-    assert!(integration_target_supported(IntegrationTarget::Kilo));
-    assert!(integration_target_supported(IntegrationTarget::Droid));
-    assert!(integration_target_supported(IntegrationTarget::Kimi));
-    assert!(integration_target_supported(IntegrationTarget::Qodercli));
-    assert!(integration_target_supported(IntegrationTarget::Qwen));
-}
-
-#[cfg(windows)]
-#[test]
-fn windows_availability_includes_native_integrations() {
-    use crate::api::schema::IntegrationTarget;
-
-    let _lock = integration_env_lock();
-    let base = unique_base();
-    let bin = base.join("bin");
-    fs::create_dir_all(&bin).unwrap();
-    let original_path = std::env::var_os("PATH");
-    std::env::set_var("PATH", &bin);
-
-    fs::write(bin.join("pi.cmd"), "@echo off\r\n").unwrap();
-    fs::write(bin.join("omp.cmd"), "@echo off\r\n").unwrap();
-    fs::write(bin.join("opencode.cmd"), "@echo off\r\n").unwrap();
-    fs::write(bin.join("kilo.cmd"), "@echo off\r\n").unwrap();
-    fs::write(bin.join("hermes.exe"), "").unwrap();
-    fs::write(bin.join("cursor-agent.cmd"), "@echo off\r\n").unwrap();
-    fs::write(bin.join("devin.cmd"), "@echo off\r\n").unwrap();
-    fs::write(bin.join("mastracode.cmd"), "@echo off\r\n").unwrap();
-    fs::write(bin.join("grok.cmd"), "@echo off\r\n").unwrap();
-
-    assert!(integration_target_available(IntegrationTarget::Pi));
-    assert!(integration_target_available(IntegrationTarget::Omp));
-    assert!(integration_target_available(IntegrationTarget::Opencode));
-    assert!(integration_target_available(IntegrationTarget::Kilo));
-    assert!(integration_target_available(IntegrationTarget::Hermes));
-    assert!(integration_target_available(IntegrationTarget::Cursor));
-    assert!(integration_target_available(IntegrationTarget::Devin));
-    assert!(integration_target_available(IntegrationTarget::Mastracode));
-    assert!(integration_target_available(IntegrationTarget::Grok));
-
-    if let Some(path) = original_path {
-        std::env::set_var("PATH", path);
-    } else {
-        std::env::remove_var("PATH");
-    }
-    let _ = fs::remove_dir_all(base);
-}
-
 #[test]
 #[cfg(unix)]
 fn command_available_requires_executable_file_on_path() {
@@ -333,102 +179,6 @@ fn command_available_requires_executable_file_on_path() {
     fs::set_permissions(&command, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(command_available("claude"));
 
-    if let Some(path) = original_path {
-        std::env::set_var("PATH", path);
-    } else {
-        std::env::remove_var("PATH");
-    }
-    let _ = fs::remove_dir_all(base);
-}
-
-#[test]
-#[cfg(windows)]
-fn command_available_finds_windows_command_shims_on_path() {
-    let _lock = integration_env_lock();
-    let base = unique_base();
-    let bin = base.join("bin");
-    fs::create_dir_all(&bin).unwrap();
-    let original_path = std::env::var_os("PATH");
-    std::env::set_var("PATH", &bin);
-
-    fs::write(bin.join("claude.cmd"), "@echo off\r\n").unwrap();
-    assert!(command_available("claude"));
-
-    fs::write(bin.join("codex.exe"), "").unwrap();
-    assert!(command_available("codex"));
-
-    assert!(!command_available("missing-agent"));
-
-    if let Some(path) = original_path {
-        std::env::set_var("PATH", path);
-    } else {
-        std::env::remove_var("PATH");
-    }
-    let _ = fs::remove_dir_all(base);
-}
-
-#[test]
-#[cfg(windows)]
-fn qodercli_availability_checks_windows_aliases() {
-    let _lock = integration_env_lock();
-    let base = unique_base();
-    let bin = base.join("bin");
-    fs::create_dir_all(&bin).unwrap();
-    let original_path = std::env::var_os("PATH");
-    std::env::set_var("PATH", &bin);
-
-    fs::write(bin.join("qoder.cmd"), "@echo off\r\n").unwrap();
-
-    assert!(integration_target_available(
-        crate::api::schema::IntegrationTarget::Qodercli
-    ));
-
-    if let Some(path) = original_path {
-        std::env::set_var("PATH", path);
-    } else {
-        std::env::remove_var("PATH");
-    }
-    let _ = fs::remove_dir_all(base);
-}
-
-#[test]
-#[cfg(windows)]
-fn hermes_layout_makes_target_available() {
-    let _lock = integration_env_lock();
-    let base = unique_base();
-    let local_app_data = base.join("local-app-data");
-    let hermes_bin = local_app_data.join("hermes").join("bin");
-    fs::create_dir_all(&hermes_bin).unwrap();
-    fs::write(hermes_bin.join("hermes.exe"), "").unwrap();
-    let original_hermes_home = std::env::var_os(HERMES_HOME_ENV_VAR);
-    let original_home = std::env::var_os("HOME");
-    let original_local_app_data = std::env::var_os("LOCALAPPDATA");
-    let original_path = std::env::var_os("PATH");
-    std::env::remove_var(HERMES_HOME_ENV_VAR);
-    std::env::remove_var("HOME");
-    std::env::set_var("LOCALAPPDATA", &local_app_data);
-    std::env::set_var("PATH", "");
-
-    assert!(hermes_install_layout_available());
-    assert!(integration_target_available(
-        crate::api::schema::IntegrationTarget::Hermes
-    ));
-
-    if let Some(hermes_home) = original_hermes_home {
-        std::env::set_var(HERMES_HOME_ENV_VAR, hermes_home);
-    } else {
-        std::env::remove_var(HERMES_HOME_ENV_VAR);
-    }
-    if let Some(home) = original_home {
-        std::env::set_var("HOME", home);
-    } else {
-        std::env::remove_var("HOME");
-    }
-    if let Some(local_app_data) = original_local_app_data {
-        std::env::set_var("LOCALAPPDATA", local_app_data);
-    } else {
-        std::env::remove_var("LOCALAPPDATA");
-    }
     if let Some(path) = original_path {
         std::env::set_var("PATH", path);
     } else {
@@ -1180,132 +930,6 @@ fn claude_v2_integration_status_is_outdated() {
     assert_eq!(claude.state, IntegrationStatusKind::Outdated);
 
     std::env::remove_var("HOME");
-    let _ = fs::remove_dir_all(base);
-}
-
-#[test]
-fn windows_hooks_decode_stdin_as_utf8() {
-    // Windows PowerShell decodes `[Console]::In` with the console input code
-    // page, which corrupts UTF-8 hook payloads on non-UTF-8 locales such as
-    // Korean Windows (CP949) and makes the hook silently drop the session.
-    // Every bundled PowerShell hook must read the raw stdin stream as UTF-8.
-    // See #5253.
-    for (name, asset) in [
-        (
-            "antigravity_cli",
-            include_str!("assets/antigravity_cli/herdr-agent-state.ps1"),
-        ),
-        (
-            "claude",
-            include_str!("assets/claude/herdr-agent-state.ps1"),
-        ),
-        ("codex", include_str!("assets/codex/herdr-agent-state.ps1")),
-        (
-            "copilot",
-            include_str!("assets/copilot/herdr-agent-state.ps1"),
-        ),
-        (
-            "cursor",
-            include_str!("assets/cursor/herdr-agent-state.ps1"),
-        ),
-        ("devin", include_str!("assets/devin/herdr-agent-state.ps1")),
-        ("droid", include_str!("assets/droid/herdr-agent-state.ps1")),
-        ("grok", include_str!("assets/grok/herdr-agent-state.ps1")),
-        ("kimi", include_str!("assets/kimi/herdr-agent-state.ps1")),
-        (
-            "letta",
-            include_str!("assets/letta/herdr-agent-session.ps1"),
-        ),
-        (
-            "mastracode",
-            include_str!("assets/mastracode/herdr-agent-state.ps1"),
-        ),
-        (
-            "qodercli",
-            include_str!("assets/qodercli/herdr-agent-state.ps1"),
-        ),
-        ("qwen", include_str!("assets/qwen/herdr-agent-session.ps1")),
-    ] {
-        assert!(
-            !asset.contains("[Console]::In.ReadToEnd()"),
-            "{name} hook must not decode stdin with the console input code page"
-        );
-        assert!(
-            asset.contains("[Console]::OpenStandardInput()")
-                && asset.contains("[System.Text.Encoding]::UTF8"),
-            "{name} hook must decode raw stdin as UTF-8"
-        );
-    }
-}
-
-#[cfg(windows)]
-#[test]
-fn claude_windows_hook_reports_utf8_session_path() {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-
-    let _lock = integration_env_lock();
-    let base = unique_base();
-    let home = base.join("home");
-    fs::create_dir_all(home.join(".claude")).unwrap();
-    let previous_home = std::env::var_os("HOME");
-    std::env::set_var("HOME", &home);
-    let installed = install_claude().unwrap();
-
-    let capture = base.join("args.txt");
-    let fake_herdr = base.join("herdr-capture.ps1");
-    fs::write(
-        &fake_herdr,
-        "$capture = $env:HERDR_TEST_CAPTURE\n[System.IO.File]::WriteAllText($capture, ($args -join \"`n\"), [System.Text.UTF8Encoding]::new($false))\n",
-    )
-    .unwrap();
-
-    // A Korean profile path: decoded with a non-UTF-8 console input code page
-    // (CP949 on Korean Windows) it garbles the JSON and the hook exits silently.
-    let transcript = "C:\\Users\\\u{d55c}\u{ae00}\\transcript.jsonl";
-    let payload = format!(
-        r#"{{"hook_event_name":"SessionStart","session_id":"claude-session","transcript_path":{}}}"#,
-        serde_json::to_string(transcript).unwrap()
-    );
-
-    let mut child = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(&installed.hook_path)
-        .arg("session")
-        .env("HERDR_ENV", "1")
-        .env("HERDR_PANE_ID", "w1:p2")
-        .env("HERDR_BIN_PATH", &fake_herdr)
-        .env("HERDR_TEST_CAPTURE", &capture)
-        .env_remove("CURSOR_VERSION")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(payload.as_bytes())
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "hook failed: stderr={}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-
-    let args = fs::read_to_string(&capture).unwrap();
-    assert!(args.contains("report-agent-session"), "captured: {args}");
-    assert!(args.contains("--agent-session-id"), "captured: {args}");
-    assert!(args.contains("claude-session"), "captured: {args}");
-    assert!(args.contains(transcript), "captured: {args}");
-
-    if let Some(home) = previous_home {
-        std::env::set_var("HOME", home);
-    } else {
-        std::env::remove_var("HOME");
-    }
     let _ = fs::remove_dir_all(base);
 }
 
@@ -2833,58 +2457,6 @@ fn opencode_json_config_validation_precedes_asset_changes() {
     assert_eq!(fs::read_to_string(&alias).unwrap(), original);
     assert!(!dir.join("tui.jsonc").exists());
     assert!(!dir.join(OPENCODE_TUI_PLUGIN_INSTALL_NAME).exists());
-    std::env::remove_var("HOME");
-    fs::remove_dir_all(base).unwrap();
-}
-
-#[cfg(windows)]
-#[test]
-fn opencode_recovery_copy_blocks_retry_before_parsing_or_asset_changes() {
-    let _lock = integration_env_lock();
-    let base = unique_base();
-    let home = base.join("home");
-    let dir = home.join(".config/opencode");
-    fs::create_dir_all(dir.join("plugins")).unwrap();
-    std::env::set_var("HOME", &home);
-    let plugin = dir.join("plugins").join(OPENCODE_PLUGIN_INSTALL_NAME);
-    fs::write(&plugin, "previous integration").unwrap();
-    let config = dir.join("cli.json");
-    let backup = dir.join("cli.json.herdr-backup");
-    let original = r#"{"plugins":["./herdr-opencode"],"theme":"system"}"#;
-    fs::write(&backup, original).unwrap();
-    let target = crate::api::schema::IntegrationTarget::Opencode;
-    for contents in [Some("{"), Some(original), None] {
-        if let Some(contents) = contents {
-            fs::write(&config, contents).unwrap();
-        } else {
-            fs::remove_file(&config).unwrap();
-        }
-        for error in [
-            install_target(target).unwrap_err(),
-            uninstall_target(target).unwrap_err(),
-        ] {
-            assert!(error.to_string().contains("recovery copy"), "{error}");
-            assert!(error.to_string().contains("cli.json.herdr-backup"));
-        }
-        assert_eq!(fs::read_to_string(&backup).unwrap(), original);
-        if contents.is_none() {
-            assert!(!config.exists());
-        }
-    }
-    // A symlink invocation must discover the referent's recovery copy too.
-    let referent = base.join("preferences.json");
-    fs::write(&referent, "{").unwrap();
-    let linked_backup = base.join("preferences.json.herdr-backup");
-    fs::rename(&backup, &linked_backup).unwrap();
-    if symlink_file(&referent, &config) {
-        let link_before = fs::read_link(&config).unwrap();
-        let error = install_target(target).unwrap_err();
-        assert!(error.to_string().contains("preferences.json.herdr-backup"));
-        assert_eq!(fs::read_link(&config).unwrap(), link_before);
-    }
-    assert_eq!(fs::read_to_string(&plugin).unwrap(), "previous integration");
-    assert!(!dir.join("tui.jsonc").exists());
-    assert!(!dir.join(OPENCODE_V2_TUI_PLUGIN_DIR).exists());
     std::env::remove_var("HOME");
     fs::remove_dir_all(base).unwrap();
 }
@@ -4654,9 +4226,6 @@ fn install_grok_writes_hook_and_config() {
     let session_start = config["hooks"]["SessionStart"].as_array().unwrap();
     assert_eq!(session_start.len(), 1);
     let command = grok_session_command(&config);
-    #[cfg(windows)]
-    assert_eq!(command, hook_command(&installed.hook_path, Some("session")));
-    #[cfg(not(windows))]
     {
         assert!(command.starts_with("sh "));
         assert!(command.contains("herdr-agent-state.sh"));

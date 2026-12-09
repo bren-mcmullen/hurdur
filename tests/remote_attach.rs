@@ -76,7 +76,6 @@ fn check_authentication_output(framed_shell: bool) {
         format!(
             r#"#!/bin/sh
 case "$*" in
-    *powershell.exe*) exit 1 ;;
 esac
 authenticate() {{
     : > "$FAKE_SSH_STARTED"

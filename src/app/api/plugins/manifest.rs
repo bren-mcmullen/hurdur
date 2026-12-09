@@ -107,9 +107,16 @@ impl TryFrom<String> for RawPlatform {
         match value.as_str() {
             "linux" => Ok(RawPlatform(PluginPlatform::Linux)),
             "macos" => Ok(RawPlatform(PluginPlatform::Macos)),
-            "windows" => Ok(RawPlatform(PluginPlatform::Windows)),
+            other
+                if !other.is_empty()
+                    && other
+                        .bytes()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_') =>
+            {
+                Ok(RawPlatform(PluginPlatform::Other(value)))
+            }
             other => Err(format!(
-                "invalid_plugin_platform: unknown platform '{other}'"
+                "invalid_plugin_platform: invalid platform identifier '{other}'"
             )),
         }
     }
@@ -517,10 +524,8 @@ fn normalize_platforms(
 fn current_platform() -> PluginPlatform {
     if cfg!(target_os = "linux") {
         PluginPlatform::Linux
-    } else if cfg!(target_os = "macos") {
-        PluginPlatform::Macos
     } else {
-        PluginPlatform::Windows
+        PluginPlatform::Macos
     }
 }
 
@@ -549,20 +554,12 @@ pub(super) fn ensure_platform_supported(
                 "platform_unsupported",
                 format!(
                     "{subject} does not support the current platform ({})",
-                    platform_name(host)
+                    std::env::consts::OS
                 ),
             ));
         }
     }
     Ok(())
-}
-
-fn platform_name(p: PluginPlatform) -> &'static str {
-    match p {
-        PluginPlatform::Linux => "linux",
-        PluginPlatform::Macos => "macos",
-        PluginPlatform::Windows => "windows",
-    }
 }
 
 fn normalize_command(command: Vec<String>) -> Result<Vec<String>, (&'static str, String)> {

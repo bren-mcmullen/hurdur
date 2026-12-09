@@ -89,7 +89,6 @@ jobs:
       - build-example-zig-vt-macos-no-sdk
       - build-examples-zig
       - build-examples-cmake
-      - build-examples-cmake-windows
       - build-examples-swift
       - build-cmake
       - build-flatpak
@@ -99,8 +98,6 @@ jobs:
       - build-libghostty-vt-features
       - build-libghostty-vt-android
       - build-libghostty-vt-macos
-      - build-libghostty-vt-windows
-      - build-libghostty-windows-gnu
       - build-linux
       - build-linux-libghostty
       - build-nix
@@ -119,7 +116,6 @@ jobs:
       - test-lib-vt
       - test-lib-vt-pkgconfig
       - test-macos
-      - test-windows
       - pinact
       - prettier
       - swiftlint
@@ -311,34 +307,6 @@ jobs:
           cd example/${{ matrix.dir }}
           nix develop -c cmake -B build -DFETCHCONTENT_SOURCE_DIR_GHOSTTY=${{ github.workspace }}
           nix develop -c cmake --build build
-
-  build-examples-cmake-windows:
-    strategy:
-      fail-fast: false
-      matrix:
-        dir: ${{ fromJSON(needs.list-examples.outputs.cmake) }}
-        exclude:
-          # Cross-compilation with zig cc requires a single-config
-          # generator (Makefiles/Ninja). The Windows CI uses Visual
-          # Studio which always uses MSVC and ignores CMAKE_C_COMPILER.
-          - dir: c-vt-cmake-cross
-    name: Example ${{ matrix.dir }} (Windows)
-    runs-on: namespace-profile-ghostty-windows
-    timeout-minutes: 45
-    needs: [test, list-examples]
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install zig
-        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-
-      - name: Build Example
-        shell: pwsh
-        run: |
-          cd example/${{ matrix.dir }}
-          cmake -B build -DFETCHCONTENT_SOURCE_DIR_GHOSTTY=${{ github.workspace }}
-          cmake --build build
 
   build-examples-swift:
     strategy:
@@ -616,9 +584,6 @@ jobs:
             aarch64-linux,
             x86_64-linux,
             x86_64-linux-musl,
-            x86_64-windows-gnu,
-            # doesn't work yet, we need a way to find msvc libc/c++ headers
-            # x86_64-windows-msvc
           ]
     runs-on: namespace-profile-ghostty-sm
     needs: test
@@ -934,41 +899,6 @@ jobs:
             -Dtarget=${{ matrix.target }}
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
-
-  build-libghostty-vt-windows:
-    runs-on: namespace-profile-ghostty-windows
-    timeout-minutes: 45
-    needs: test
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Zig
-        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-
-      - name: Test libghostty-vt
-        run: zig build test-lib-vt
-
-      - name: Build libghostty-vt
-        run: zig build -Demit-lib-vt
-
-      - name: Test static linking
-        working-directory: example/c-vt-static
-        run: zig build
-
-  build-libghostty-windows-gnu:
-    runs-on: namespace-profile-ghostty-windows
-    timeout-minutes: 45
-    needs: test
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Zig
-        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-
-      - name: Build libghostty (GNU ABI)
-        run: zig build -Dtarget=native-native-gnu -Dapp-runtime=none
 
   build-linux:
     strategy:
@@ -1707,21 +1637,6 @@ jobs:
 
       - name: test
         run: nix develop -c zig build test --system ${{ steps.deps.outputs.deps }}
-
-  test-windows:
-    if: github.repository == 'ghostty-org/ghostty' && needs.skip.outputs.skip != 'true'
-    needs: skip
-    runs-on: namespace-profile-ghostty-windows
-    timeout-minutes: 45
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Zig
-        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
-
-      - name: Test
-        run: zig build -Dapp-runtime=none test
 
   test-i18n:
     strategy:

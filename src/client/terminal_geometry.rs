@@ -211,12 +211,10 @@ pub(super) fn resize_poll_loop_with(
     }
 }
 
-#[cfg(not(windows))]
 pub(super) fn query_host_terminal_appearance() {
     let _ = write_host_terminal_appearance_query(io::stdout());
 }
 
-#[cfg(any(not(windows), test))]
 pub(super) fn write_host_terminal_appearance_query(mut writer: impl io::Write) -> io::Result<()> {
     writer.write_all(crate::terminal_theme::HOST_COLOR_SCHEME_QUERY_SEQUENCE.as_bytes())?;
     writer.flush()
@@ -240,12 +238,8 @@ pub(super) fn query_host_cell_size() {
     let _ = write_host_cell_size_query(io::stdout());
 }
 
-pub(super) fn should_query_host_cell_size() -> bool {
-    !cfg!(windows)
-}
-
 pub(super) fn host_cell_size_query_required(kitty_graphics_enabled: bool) -> bool {
-    kitty_graphics_enabled && should_query_host_cell_size() && ioctl_terminal_geometry().is_none()
+    kitty_graphics_enabled && ioctl_terminal_geometry().is_none()
 }
 
 pub(super) fn write_host_cell_size_query(mut writer: impl io::Write) -> io::Result<()> {

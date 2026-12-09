@@ -517,13 +517,6 @@ fn process_info_shows_shell_initialization(process_info: &serde_json::Value) -> 
         })
 }
 
-// Windows exposes no foreground process group, so shell initialization is not
-// observable and a busy `agent.start` is not retried there.
-#[cfg(not(unix))]
-fn process_info_shows_shell_initialization(_process_info: &serde_json::Value) -> bool {
-    false
-}
-
 fn agent_name_lost_error(request_id: &str, expected_name: &str) -> serde_json::Value {
     cli_agent_error(
         request_id,

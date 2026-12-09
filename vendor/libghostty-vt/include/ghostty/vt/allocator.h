@@ -59,8 +59,7 @@
  * - You need to free a buffer returned by a libghostty-vt function
  *   (e.g. the output of ghostty_formatter_format_alloc()).
  * - You are on a platform where the library's internal allocator differs
- *   from the consumer's C runtime (e.g. Windows, where Zig's libc and
- *   MSVC's CRT maintain separate heaps), so calling the standard C
+ *   from the consumer's C runtime, so calling the standard C
  *   free() on library-allocated memory would be undefined behavior.
  *
  * Always use the same allocator (or NULL) for both the allocation and
@@ -239,8 +238,7 @@ GHOSTTY_API uint8_t* ghostty_alloc(const GhosttyAllocator* allocator, size_t len
  * used for the allocation, or NULL if the default allocator was used.
  *
  * On platforms where the library's internal allocator differs from the
- * consumer's C runtime (e.g. Windows, where Zig's libc and MSVC's CRT
- * maintain separate heaps), calling the standard C free() on memory
+ * consumer's C runtime, calling the standard C free() on memory
  * allocated by the library causes undefined behavior. This function
  * guarantees the correct allocator is used regardless of platform.
  *

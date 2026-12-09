@@ -75,8 +75,7 @@ target_link_libraries(myapp PRIVATE ghostty-vt-static-linux-amd64)
 When cross-compiling, the host C compiler can't link binaries for the
 target platform. `GhosttyZigCompiler.cmake` provides
 `ghostty_zig_compiler()` to set up `zig cc` as the C/CXX compiler for
-the cross target. It creates wrapper scripts (shell on Unix, `.cmd` on
-Windows) and configures `CMAKE_C_COMPILER`, `CMAKE_CXX_COMPILER`, and
+the cross target. It creates shell wrapper scripts and configures `CMAKE_C_COMPILER`, `CMAKE_CXX_COMPILER`, and
 `CMAKE_SYSTEM_NAME`.
 
 The module is self-contained — copy it into your project (e.g. to

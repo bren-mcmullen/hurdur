@@ -12,13 +12,6 @@ const Threaded = std.Io.Threaded;
 const TinyIo = @import("../TinyIo.zig");
 const supported = TinyIo.supported;
 
-const is_windows = builtin.os.tag == .windows;
-const windows = std.os.windows;
-const os_windows = @import("../../os/windows.zig");
-const ntdll = os_windows.exp.ntdll;
-const kernel32 = os_windows.exp.kernel32;
-const HANDLE = windows.HANDLE;
-
 /// Reads until every buffer is full or the stream ends. POSIX readv fills
 /// all buffers in one call; NT reads one buffer per call.
 fn readStreamingAll(file: File, io_: Io, buffers: []const []u8) !usize {
@@ -131,7 +124,7 @@ test "realPath and deleteFile" {
 
     // Only platforms with a real implementation.
     switch (builtin.os.tag) {
-        .macos, .ios, .linux, .freebsd, .windows => {},
+        .macos, .ios, .linux, .freebsd => {},
         else => return error.SkipZigTest,
     }
 
@@ -270,7 +263,7 @@ test "openFile edge cases" {
     // A path component that is a file, not a directory. NT reports this
     // as the path not existing (Threaded does too) rather than ENOTDIR.
     try testing.expectError(
-        if (comptime is_windows) error.FileNotFound else error.NotDir,
+        error.NotDir,
         dir.openFile(test_io, "edge.txt/child", .{}),
     );
 
@@ -449,8 +442,6 @@ test "streaming reads: EndOfStream and scatter" {
     var file = try dir.openFile(test_io, "stream.txt", .{});
     defer file.close(test_io);
 
-    // Scatter a streaming read (one readv on POSIX, one NtReadFile per
-    // buffer on Windows).
     var a: [6]u8 = undefined;
     var b: [4]u8 = undefined;
     var slices = [_][]u8{ &a, &b };
@@ -481,30 +472,7 @@ test "pipes: streaming works; positional and seek are Unseekable or ignored" {
     const testing = std.testing;
 
     const msg = "through the pipe";
-    const read_end: File = if (comptime is_windows) pipe: {
-        var read_h: HANDLE = undefined;
-        var write_h: HANDLE = undefined;
-        if (!kernel32.CreatePipe(&read_h, &write_h, null, 0).toBool()) {
-            return error.SkipZigTest;
-        }
-        defer _ = ntdll.NtClose(write_h);
-        // Twice, so a second read after the streaming one has data.
-        for (0..2) |_| {
-            var iosb: os_windows.IO_STATUS_BLOCK = undefined;
-            try testing.expectEqual(.SUCCESS, windows.ntdll.NtWriteFile(
-                write_h,
-                null,
-                null,
-                null,
-                &iosb,
-                msg.ptr,
-                msg.len,
-                null,
-                null,
-            ));
-        }
-        break :pipe .{ .handle = read_h, .flags = .{ .nonblocking = false } };
-    } else pipe: {
+    const read_end: File = pipe: {
         var fds: [2]posix.fd_t = undefined;
         switch (posix.errno(posix.system.pipe(&fds))) {
             .SUCCESS => {},
@@ -525,27 +493,6 @@ test "pipes: streaming works; positional and seek are Unseekable or ignored" {
     var slices = [_][]u8{&buf};
     try testing.expectEqual(@as(usize, msg.len), try read_end.readStreaming(test_io, &slices));
     try testing.expectEqualStrings(msg, &buf);
-
-    if (comptime is_windows) {
-        // NT pipes accept a byte offset and a file position but ignore
-        // both: reads stay sequential and seeks succeed without effect.
-        // Threaded behaves the same way, so TinyIo mirrors it rather than
-        // spending a syscall per read to detect pipes.
-        @memset(&buf, 0);
-        try testing.expectEqual(@as(usize, msg.len), try test_io.vtable.fileReadPositional(
-            test_io.userdata,
-            read_end,
-            &slices,
-            8,
-        ));
-        try testing.expectEqualStrings(msg, &buf);
-        try test_io.vtable.fileSeekTo(test_io.userdata, read_end, 0);
-        try test_io.vtable.fileSeekBy(test_io.userdata, read_end, 1);
-
-        // Drained with the writer closed is the end of the stream.
-        try testing.expectError(error.EndOfStream, read_end.readStreaming(test_io, &slices));
-        return;
-    }
 
     // Positional reads and seeks must report Unseekable so callers can
     // fall back to streaming.
@@ -599,7 +546,7 @@ test "dirRealPathFile edge cases" {
     const testing = std.testing;
 
     switch (builtin.os.tag) {
-        .macos, .ios, .linux, .freebsd, .windows => {},
+        .macos, .ios, .linux, .freebsd => {},
         else => return error.SkipZigTest,
     }
 
@@ -672,14 +619,12 @@ test "deleteFile edge cases" {
     try tmp_dir.dir.createDir(testing.io, "subdir", .default_dir);
     try testing.expectError(error.IsDir, dir.deleteFile(test_io, "subdir"));
 
-    // Deleting a symlink removes the link, not its target. Creating one
-    // on Windows needs a privilege that plain users and CI lack.
     try tmp_dir.dir.writeFile(testing.io, .{
         .sub_path = "target.txt",
         .data = "x",
     });
     tmp_dir.dir.symLink(testing.io, "target.txt", "link.txt", .{}) catch |err| switch (err) {
-        error.AccessDenied => if (comptime is_windows) return error.SkipZigTest else return err,
+        error.AccessDenied => return err,
         else => return err,
     };
     try dir.deleteFile(test_io, "link.txt");
@@ -701,20 +646,6 @@ test "dirClose closes the descriptor" {
 
     const dir: Dir = .{ .handle = opened.handle };
     test_io.vtable.dirClose(test_io.userdata, &.{dir});
-
-    if (comptime is_windows) {
-        // A query on a closed handle fails without raising anything.
-        var iosb: os_windows.IO_STATUS_BLOCK = undefined;
-        var info: os_windows.FILE_STANDARD_INFORMATION = undefined;
-        try testing.expectEqual(.INVALID_HANDLE, ntdll.NtQueryInformationFile(
-            dir.handle,
-            &iosb,
-            &info,
-            @sizeOf(os_windows.FILE_STANDARD_INFORMATION),
-            .Standard,
-        ));
-        return;
-    }
 
     // Verify with a raw dup that the fd is gone. We check the errno
     // directly rather than going through our Io so no error path prints

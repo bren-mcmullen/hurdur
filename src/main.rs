@@ -122,8 +122,6 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 
 [update]
 # Update channel used by background version checks and `herdr update`.
-# Stable builds default to "stable". Windows preview builds default to "preview"
-# so existing preview installs stay there until explicitly switched.
 # channel = "stable"
 
 # Check herdr.dev for new Herdr versions in the background.
@@ -207,7 +205,6 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # type = "pane" opens a temporary pane and closes it when the command exits.
 # type = "popup" opens a session-modal terminal without changing the tab layout.
 # Popup width and height accept terminal cells or percentages such as "80%".
-# On Windows, command strings run through cmd.exe /d /c.
 # [[keys.command]]
 # key = "prefix+alt+g"
 # type = "popup"
@@ -225,9 +222,6 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # Size of the virtual terminal used when no client is attached.
 # Attached clients always use their own terminal size.
 [server]
-# Windows only: allow ordinary same-account clients to control an elevated server.
-# Requires a server restart.
-# allow_unelevated_clients = false
 # headless_cols = 120
 # headless_rows = 40
 
@@ -265,7 +259,7 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # copy_on_select = true
 
 # Host cursor policy: "auto", "native", or "drawn".
-# "auto" draws Herdr's own cursor on native Windows builds and WSL to avoid ConPTY cursor flicker, and uses the native terminal cursor elsewhere.
+# "auto" uses the native terminal cursor.
 # "native" always uses the outer terminal cursor. "drawn" always draws Herdr's cursor as terminal cell content.
 # host_cursor = "auto"
 
@@ -420,9 +414,7 @@ pane_history = false
 # While prefix mode is active, temporarily switch the host input source to
 # an ASCII-capable mode so prefix commands register even when an IME is
 # active, then restore the previous input source when prefix mode exits. On
-# macOS this selects the ASCII-capable keyboard layout; on Windows it toggles
-# a Korean IME between Hangul and English (other IME languages are left
-# unchanged). macOS and Windows only; best-effort. Default: false.
+# macOS this selects the ASCII-capable keyboard layout if available. Default: false.
 # switch_ascii_input_source_in_prefix = false
 # Expose the focused pane's cursor to the outer terminal so macOS input
 # methods keep tracking the candidate window when TUIs paint their own
@@ -517,10 +509,6 @@ fn main() -> io::Result<()> {
             std::process::exit(2);
         }
     };
-    #[cfg(windows)]
-    if let Some(result) = platform::maybe_activate_desktop_notification(&raw_args) {
-        return result;
-    }
     if let Some(outcome) = cli::maybe_run_machine(&raw_args) {
         return finish_cli(outcome);
     }
@@ -857,12 +845,6 @@ mod tests {
     fn invalid_utf8_arg() -> std::ffi::OsString {
         use std::os::unix::ffi::OsStringExt;
         std::ffi::OsString::from_vec(vec![0xff])
-    }
-
-    #[cfg(windows)]
-    fn invalid_utf8_arg() -> std::ffi::OsString {
-        use std::os::windows::ffi::OsStringExt;
-        std::ffi::OsString::from_wide(&[0xd800])
     }
 
     #[test]

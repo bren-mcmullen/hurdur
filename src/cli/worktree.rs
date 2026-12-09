@@ -111,17 +111,10 @@ mod machine_tests {
     #[test]
     fn remote_worktree_paths_are_not_expanded_on_the_caller_machine() {
         crate::cli::target::with_test_client(crate::api::client::ApiClient::local(), || {
-            for path in [
-                "~/Projects/herdr",
-                "/Users/can/Projects/herdr",
-                r"C:\work\repo",
-                "C:/work/repo",
-                r"\\host\share\repo",
-            ] {
+            for path in ["~/Projects/herdr", "/Users/can/Projects/herdr"] {
                 assert_eq!(super::normalize_path_arg(path).unwrap(), path);
             }
             assert!(super::normalize_path_arg("../other").is_err());
-            assert!(super::normalize_path_arg("C:relative").is_err());
         });
     }
 }

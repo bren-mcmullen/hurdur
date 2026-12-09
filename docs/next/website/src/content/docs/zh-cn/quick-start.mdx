@@ -25,8 +25,6 @@ Herdr 是鼠标原生的,所以从点击开始。点击窗格、标签页、工�
 
 `ui.mouse_capture = false` 时，显式超链接会传给外层终端，使用终端通常的快捷键和警告。这些点击不会调用 Herdr 插件。关闭捕获也会禁用 Herdr 的鼠标操作，包括点击标签页和拖动分割边框。
 
-Windows Terminal 仍可能抢先打开从可见文本中检测到的 URL。要让插件可靠地优先处理这些 URL，请在 Windows Terminal 的 `settings.json` 中设置 `"experimental.detectURLs": false`。此设置适用于所有配置文件。Herdr 不会更改它。
-
 如果配置了 `ui.right_click_passthrough_modifier`,该修饰键加右键会把右键点击、按住和拖动手势发送给启用鼠标上报的窗格应用。
 
 ## 运行智能体

@@ -66,16 +66,8 @@ pub fn init(opts: InitOpts) !void {
         },
         .args = switch (opts) {
             .main, .tool => |m| m.args,
-            // TODO: Using the C API from Windows is unsupported at this time.
             //
-            // When do we plan on supporting Windows, it's recommended to
-            // ensure that the C API can take a UNICODE_STRING (aka []16, a
-            // WTF-16 string) so that it can just be passed into
-            // std.process.Args.Vector directly.
-            .c => |c| .{ .vector = if (builtin.os.tag == .windows)
-                return error.UnsupportedOSForCApi
-            else
-                c.argv[0..c.argc] },
+            .c => |c| .{ .vector = c.argv[0..c.argc] },
         },
         .tmp_dir_path = null,
         .action = null,
@@ -287,9 +279,6 @@ pub fn environMap() !std.process.Environ.Map {
     return state.?.environ.createMap(state.?.alloc);
 }
 
-/// Re-synchronizes the global Environ (both the higher-level and I/O versions)
-/// from the process. No-op on Windows, asserts libc and an initialized global
-/// state on everything else.
 ///
 /// It is not valid to run this within any code that needs to be run through
 /// tests. For any of these, re-factor the code to take an environment map
@@ -306,7 +295,6 @@ pub fn environMap() !std.process.Environ.Map {
 /// `std.process.Environ.Map` whenever possible.
 pub fn syncEnviron() void {
     switch (builtin.os.tag) {
-        .windows => {},
         else => {
             assert(builtin.link_libc);
             assert(!builtin.is_test);
@@ -408,7 +396,6 @@ pub const GlobalState = struct {
 
     fn initSignals() void {
         // Only posix systems.
-        if (comptime builtin.os.tag == .windows) return;
 
         const p = std.posix;
 

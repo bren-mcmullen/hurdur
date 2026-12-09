@@ -5718,7 +5718,6 @@ fn writeScreenFile(
         global.io(),
         filename,
         switch (builtin.os.tag) {
-            .windows => .{},
             else => .{ .permissions = .fromMode(0o600) },
         },
     );

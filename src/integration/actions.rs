@@ -1,6 +1,6 @@
 use std::io;
 
-use super::registry::{integration_target_label, integration_target_supported};
+use super::registry::integration_target_label;
 use super::targets::{
     install_antigravity_cli, install_claude, install_codex, install_copilot, install_cursor,
     install_devin, install_droid, install_grok, install_hermes, install_kilo, install_kimi,
@@ -76,13 +76,6 @@ pub(crate) fn uninstall_experimental_letta() -> io::Result<Vec<String>> {
 }
 
 fn install_target_inner(target: crate::api::schema::IntegrationTarget) -> io::Result<Vec<String>> {
-    if !integration_target_supported(target) {
-        return Err(io::Error::other(format!(
-            "{} integration is not supported on Windows",
-            integration_target_label(target)
-        )));
-    }
-
     let version_warning = match agent_version_requirement(target) {
         Some(requirement) => enforce_agent_version(&requirement)?,
         None => None,

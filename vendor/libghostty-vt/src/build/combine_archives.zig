@@ -1,11 +1,6 @@
 //! Build tool that combines multiple static archives into a single fat
 //! archive using an MRI script piped to `zig ar -M`.
 //!
-//! MRI scripts require stdin piping (`ar -M < script`), which can't be
-//! expressed as a single command in the zig build system's RunStep. The
-//! previous approach used `/bin/sh -c` to do the piping, but that isn't
-//! available on Windows. This tool handles both the script generation
-//! and the piping in a single cross-platform executable.
 //!
 //! Usage: combine_archives <zig_exe> <output.a> <input1.a> [input2.a ...]
 

@@ -1,7 +1,7 @@
 // installed by herdr
 // managed by herdr; reinstalling or updating the integration overwrites this file.
 // HERDR_INTEGRATION_ID=opencode-tui
-// HERDR_INTEGRATION_VERSION=13
+// HERDR_INTEGRATION_VERSION=14
 
 import net from "node:net";
 
@@ -17,8 +17,6 @@ function requestOnce(sessionID, state, seq, isCurrent = () => true) {
     return Promise.resolve(true);
   }
 
-  const socketEndpoint =
-    process.platform === "win32" ? `\\\\.\\pipe\\${socketPath}` : socketPath;
   const request = {
     id: `${SOURCE}:tui:${Date.now()}:${Math.floor(Math.random() * 1_000_000)
       .toString()
@@ -43,7 +41,7 @@ function requestOnce(sessionID, state, seq, isCurrent = () => true) {
       client.destroy();
       resolve(delivered);
     };
-    const client = net.createConnection(socketEndpoint, () => {
+    const client = net.createConnection(socketPath, () => {
       if (!isCurrent()) {
         settle(false);
         return;

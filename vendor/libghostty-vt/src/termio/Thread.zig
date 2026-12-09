@@ -155,9 +155,6 @@ pub fn threadMain(self: *Thread, io: *termio.Termio) void {
         // Hide the cursor
         t.modes.set(.cursor_visible, false);
 
-        // This is weird but just ensures that no matter what our underlying
-        // implementation we have the errors below. For example, Windows doesn't
-        // have "OpenptyFailed".
         const Err = @TypeOf(err) || error{
             OpenptyFailed,
             InputNotFound,

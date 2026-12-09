@@ -95,11 +95,6 @@ fn direct_graphics_profile_allowed() -> bool {
     )
 }
 
-#[cfg(not(unix))]
-fn direct_graphics_profile_allowed() -> bool {
-    false
-}
-
 fn read_handshake_response(
     stream: &mut LocalStream,
     read_timeout: Duration,

@@ -86,7 +86,7 @@ fn buildLib(b: *std.Build, module: *std.Build.Module, options: anytype) !*std.Bu
 
         "-fno-sanitize=undefined",
     });
-    if (target.result.os.tag != .windows) {
+    {
         try flags.appendSlice(b.allocator, &.{
             "-DHAVE_UNISTD_H",
             "-DHAVE_FCNTL_H",
@@ -137,25 +137,12 @@ fn buildLib(b: *std.Build, module: *std.Build.Module, options: anytype) !*std.Bu
                 .file = upstream.path("builds/unix/ftsystem.c"),
                 .flags = flags.items,
             }),
-            .windows => lib.root_module.addCSourceFile(.{
-                .file = upstream.path("builds/windows/ftsystem.c"),
-                .flags = flags.items,
-            }),
             else => lib.root_module.addCSourceFile(.{
                 .file = upstream.path("src/base/ftsystem.c"),
                 .flags = flags.items,
             }),
         }
         switch (target.result.os.tag) {
-            .windows => {
-                lib.root_module.addCSourceFile(.{
-                    .file = upstream.path("builds/windows/ftdebug.c"),
-                    .flags = flags.items,
-                });
-                lib.root_module.addWin32ResourceFile(.{
-                    .file = upstream.path("src/base/ftver.rc"),
-                });
-            },
             else => lib.root_module.addCSourceFile(.{
                 .file = upstream.path("src/base/ftdebug.c"),
                 .flags = flags.items,

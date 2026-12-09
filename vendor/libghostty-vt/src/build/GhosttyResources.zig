@@ -28,7 +28,7 @@ pub fn init(b: *std.Build, cfg: *const Config, deps: *const SharedDeps) !Ghostty
     deps.help_strings.addImport(build_data_exe);
 
     // Terminfo
-    terminfo: {
+    {
         const os_tag = cfg.target.result.os.tag;
         const terminfo_share_dir = if (os_tag == .freebsd)
             "site-terminfo"
@@ -52,9 +52,6 @@ pub fn init(b: *std.Build, cfg: *const Config, deps: *const SharedDeps) !Ghostty
 
             try steps.append(b.allocator, &source_install.step);
         }
-
-        // Windows doesn't have the binaries below.
-        if (os_tag == .windows) break :terminfo;
 
         // Convert to termcap source format if thats helpful to people and
         // install it. The resulting value here is the termcap source in case
@@ -89,11 +86,7 @@ pub fn init(b: *std.Build, cfg: *const Config, deps: *const SharedDeps) !Ghostty
             // Ensure that `share/terminfo` is a directory, otherwise the `cp
             // -R` will create a file named `share/terminfo`
             const mkdir_step = RunStep.create(b, "make share/terminfo directory");
-            switch (cfg.target.result.os.tag) {
-                // windows mkdir shouldn't need "-p"
-                .windows => mkdir_step.addArgs(&.{"mkdir"}),
-                else => mkdir_step.addArgs(&.{ "mkdir", "-p" }),
-            }
+            mkdir_step.addArgs(&.{ "mkdir", "-p" });
 
             mkdir_step.addArg(b.fmt(
                 "{s}/share/{s}",

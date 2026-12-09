@@ -91,7 +91,6 @@ impl Harness {
     }
 
     fn cursor(&self) -> Option<TerminalCursorState> {
-        // Compare terminal semantics, not Windows' time-based cursor settling policy.
         current_cursor_state(&mut self.pane.ghostty.core.lock().unwrap())
     }
 
@@ -118,6 +117,8 @@ impl Harness {
 #[cfg(target_os = "linux")]
 #[test]
 fn primary_screen_replay_honors_ed3_for_droid_at_chunk_boundaries() {
+    use std::time::Instant;
+
     // A zero PID would bypass the former process-specific filter entirely.
     // Use the real foreground-job lookup, with cleanup even on assertion failure.
     struct ChildGuard(Box<dyn portable_pty::Child + Send + Sync>);

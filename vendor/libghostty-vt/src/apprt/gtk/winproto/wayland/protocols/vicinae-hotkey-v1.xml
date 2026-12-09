@@ -125,7 +125,7 @@
         it against any of the user's layout groups, so a binding keeps firing after
         the user switches layout group. This is one deliberately specified rule,
         not a universal one: other platforms differ (macOS matches a physical
-        keycode, X11 re-grabs per layout, Windows tracks the active layout's key),
+        keycode, X11 re-grabs per layout),
         and no rule serves a layout that never produces the keysym; the single
         documented rule is chosen for predictability across compositors.
 

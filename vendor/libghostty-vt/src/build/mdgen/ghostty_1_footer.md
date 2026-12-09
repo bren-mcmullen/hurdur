@@ -9,11 +9,6 @@ _\$HOME/Library/Application Support/com.mitchellh.ghostty/config.ghostty_
 : **On macOS**, location of the default configuration file. This location takes
 precedence over the XDG environment locations.
 
-_\$LOCALAPPDATA/ghostty/config.ghostty_
-
-: **On Windows**, if _\$XDG_CONFIG_HOME_ is not set, _\$LOCALAPPDATA_ will be searched
-for configuration files.
-
 # ENVIRONMENT
 
 **TERM**
@@ -32,10 +27,6 @@ for configuration files.
 
 : **MACOS ONLY** default location for configuration files. This location takes
 precedence over the XDG environment locations.
-
-**LOCALAPPDATA**
-
-: **WINDOWS ONLY:** alternate location to search for configuration files.
 
 **GHOSTTY_LOG**
 

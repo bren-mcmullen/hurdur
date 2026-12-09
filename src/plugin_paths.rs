@@ -111,7 +111,7 @@ fn plugin_config_path_component(value: &str) -> String {
     if component.is_empty() {
         return "%plugin".to_string();
     }
-    if crate::api::schema::has_windows_reserved_stem_for_path_component(&component) {
+    if crate::api::schema::has_reserved_storage_stem(&component) {
         component = format!("%{component}");
     }
     if component.chars().count() > PLUGIN_CONFIG_PATH_COMPONENT_MAX_CHARS {

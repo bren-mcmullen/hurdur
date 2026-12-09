@@ -93,12 +93,6 @@ fn prettyPrint(alloc: Allocator, keys: [][]const u8) !u8 {
     const winsize: vaxis.Winsize = switch (builtin.os.tag) {
         // We use some default, it doesn't really matter for what
         // we're doing because we don't do any wrapping.
-        .windows => .{
-            .rows = 24,
-            .cols = 120,
-            .x_pixel = 1024,
-            .y_pixel = 768,
-        },
 
         else => try tty.getWinsize(),
     };

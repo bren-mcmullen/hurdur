@@ -58,7 +58,6 @@ pub fn launchedFromDesktop() bool {
         },
 
         // TODO: This should have some logic to detect this. Perhaps std.builtin.subsystem
-        .windows => false,
 
         // iPhone/iPad is always launched from the "desktop"
         .ios => true,
@@ -74,7 +73,6 @@ pub const DesktopEnvironment = enum {
     gnome,
     macos,
     other,
-    windows,
 };
 
 /// Detect what desktop environment we are running under. This is mainly used
@@ -83,7 +81,6 @@ pub const DesktopEnvironment = enum {
 pub fn desktopEnvironment(environ_map: *const std.process.Environ.Map) DesktopEnvironment {
     return switch (comptime builtin.os.tag) {
         .macos => .macos,
-        .windows => .windows,
         .linux, .freebsd => de: {
             if (@inComptime()) @compileError("Checking for the desktop environment on Linux/BSD must be done at runtime.");
 
@@ -117,7 +114,7 @@ test "desktop environment" {
     // Always run these tests with a blank evironment map so that we don't get any
     // failures from values in the "real" evironment leaking in.
     switch (builtin.os.tag) {
-        inline .macos, .windows => |tag| {
+        inline .macos => |tag| {
             var environ_map: std.process.Environ.Map = .init(testing.allocator);
             defer environ_map.deinit();
             try testing.expectEqual(@tagName(tag), @tagName(desktopEnvironment(&environ_map)));

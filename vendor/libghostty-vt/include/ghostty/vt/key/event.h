@@ -62,7 +62,7 @@ typedef uint16_t GhosttyMods;
 #define GHOSTTY_MODS_CTRL (1 << 1)
 /** Alt/Option key is pressed */
 #define GHOSTTY_MODS_ALT (1 << 2)
-/** Super/Command/Windows key is pressed */
+/** Super/Command key is pressed */
 #define GHOSTTY_MODS_SUPER (1 << 3)
 /** Caps Lock is active */
 #define GHOSTTY_MODS_CAPS_LOCK (1 << 4)

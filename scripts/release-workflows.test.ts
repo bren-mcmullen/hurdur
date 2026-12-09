@@ -16,14 +16,12 @@ describe("official publishing workflow boundaries", () => {
     expect(load("ci").on.pull_request).toBeDefined();
   });
 
-  test("preview checks do not require a workstation Windows SDK", () => {
+  test("preview checks build all four native targets", () => {
     const checks = preview.jobs.preflight.steps.find((step: any) => step.name === "Run checks");
     expect(checks.run.trim().split("\n")).toEqual(["just ci", "just docs-contract-test"]);
-    expect(preview.jobs.build.strategy.matrix.include).toContainEqual({
-      target: "x86_64-pc-windows-msvc",
-      os: "windows-2022",
-      name: "herdr-windows-x86_64.zip",
-    });
+    expect(preview.jobs.build.strategy.matrix.include.map((job: any) => job.name).sort()).toEqual([
+      "herdr-linux-aarch64", "herdr-linux-x86_64", "herdr-macos-aarch64", "herdr-macos-x86_64",
+    ]);
     expect(preview.jobs.publish.needs).toContain("build");
   });
 
@@ -59,7 +57,7 @@ describe("official publishing workflow boundaries", () => {
     }
   });
 
-  test.skipIf(process.platform === "win32")("admin gate permits admins and fails closed for other roles or API errors", () => {
+  test("admin gate permits admins and fails closed for other roles or API errors", () => {
     const dir = mkdtempSync("/var/tmp/herdr-admin-gate-");
     try {
       writeFileSync(join(dir, "gh"), `#!/bin/sh

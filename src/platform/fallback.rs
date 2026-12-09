@@ -6,13 +6,6 @@ use super::{ClipboardImage, ForegroundJob, Signal};
 #[cfg(unix)]
 pub(crate) use super::unix_common::set_default_plugin_pane_pwd;
 
-#[cfg(not(unix))]
-pub(crate) fn set_default_plugin_pane_pwd(
-    _env: &mut Vec<(String, String)>,
-    _cwd: &std::path::Path,
-) {
-}
-
 #[cfg(unix)]
 pub(super) fn socket_peer_pid(_fd: std::os::fd::RawFd) -> Option<u32> {
     None
@@ -40,11 +33,6 @@ pub(crate) fn forward_remote_bridge_stdio(
         let _ = std::io::copy(&mut stdin, &mut stdin_to_socket);
     });
     std::io::copy(&mut socket_to_stdout, &mut stdout).map(|_| ())
-}
-
-#[cfg(not(unix))]
-pub(super) fn read_terminal_grid_size() -> std::io::Result<(u16, u16)> {
-    crossterm::terminal::size()
 }
 
 pub(crate) fn remote_ssh_config_paths() -> super::RemoteSshConfigPaths {

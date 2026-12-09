@@ -412,14 +412,7 @@ fn focus_loss_releases_held_pane_keys_before_reporting_focus() {
     state.set_pane_surface(surface());
     let key = crate::input::TerminalKey::new(KeyCode::Char('x'), KeyModifiers::empty())
         .with_generated_text(Some("x".to_owned()))
-        .with_windows_record(crate::input::WindowsKeyRecord {
-            key_down: true,
-            repeat_count: 1,
-            virtual_key_code: 0x58,
-            virtual_scan_code: 0x2d,
-            unicode: 'x' as u16,
-            control_key_state: 0,
-        });
+        .with_physical_key(0x2d);
     let press = state.handle_raw_events(vec![RawInputEvent::Key(key)]);
     assert!(matches!(
         &press.requests[..],

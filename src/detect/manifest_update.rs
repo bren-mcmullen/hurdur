@@ -484,8 +484,6 @@ fn sync_parent_dir(parent: &Path) -> Result<(), String> {
 }
 
 fn directory_sync_unsupported(err: &std::io::Error) -> bool {
-    // PermissionDenied: Windows cannot open directories via `File::open`
-    // (os error 5), so directory sync is effectively unsupported there.
     matches!(
         err.kind(),
         std::io::ErrorKind::Unsupported

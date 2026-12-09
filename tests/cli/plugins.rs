@@ -126,7 +126,7 @@ id = "example.offline"
 name = "Offline Plugin"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 "#,
     )
     .unwrap();
@@ -185,7 +185,7 @@ id = "example.global-plugin"
 name = "Global Plugin"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 "#,
     )
     .unwrap();
@@ -1019,7 +1019,7 @@ id = "example.worktree-bootstrap"
 name = "Worktree Bootstrap"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[build]]
 command = ["sh", "-c", "echo built > built.txt; if [ -n \"$HERDR_SESSION\" ]; then echo \"$HERDR_SESSION\" > leaked-session.txt; fi"]
@@ -1155,7 +1155,7 @@ id = "example.build-fail"
 name = "Build Fail"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[build]]
 command = ["sh", "-c", "echo before-fail && echo failed-build >&2 && exit 7"]
@@ -1251,7 +1251,7 @@ id = "example.missing-tool"
 name = "Missing Tool"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[build]]
 command = ["definitely-missing-herdr-build-tool-xyz"]
@@ -1340,7 +1340,7 @@ id = "example.manifest-mutator"
 name = "Manifest Mutator"
 version = "0.1.0"
 min_herdr_version = "0.6.10"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[build]]
 command = ["sh", "mutate.sh"]
@@ -1359,7 +1359,7 @@ id = "example.manifest-mutator"
 name = "Manifest Mutator"
 version = "0.1.0"
 min_herdr_version = "0.0.1"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[build]]
 command = ["sh", "mutate.sh"]

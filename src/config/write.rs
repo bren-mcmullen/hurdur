@@ -83,11 +83,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("herdr-config-bom-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.toml");
-        std::fs::write(
-            &path,
-            b"\xEF\xBB\xBF[terminal]\ndefault_shell = \"pwsh.exe\"\n",
-        )
-        .unwrap();
+        std::fs::write(&path, b"\xEF\xBB\xBF[terminal]\ndefault_shell = \"fish\"\n").unwrap();
 
         update_file_at(&path, "onboarding setting", |content| {
             Ok(crate::config::upsert_top_level_bool(

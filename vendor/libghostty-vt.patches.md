@@ -4,6 +4,28 @@ This file tracks intentional local changes applied on top of the vendored
 `libghostty-vt` source. Remove a patch only when the vendored source commit
 contains the upstream behavior and the listed verification still passes.
 
+## Fork Unix source profile
+
+The fork carries a Unix-only source profile of the pinned
+`44f2a44df7e8c4a0c6df3f7d872ef3d7ead88e51` distribution. This fork choice
+has no upstream issue or PR. The input and output SHA-256 digests and touched
+paths are recorded in `vendor/patches/libghostty-vt/unix-source.ed`. Its
+forward-only edit commands retain the supported source without copying removed
+implementations into the patch archive.
+
+After extracting the pristine upstream distribution, run these commands from
+the fork root to reproduce the checked-in source.
+
+```sh
+python3 vendor/patches/libghostty-vt/apply-unix-source.py vendor/libghostty-vt
+for patch in vendor/patches/libghostty-vt/*.patch; do git apply "$patch" || exit 1; done
+```
+
+Recheck the profile when updating the pin. Remove it when the upstream archive
+already contains only the fork's supported platform implementations. Verify by
+reconstructing the source, running `just maintenance-test`, and building native
+macOS and GNU/Linux archives with Zig 0.16.0 and SIMD enabled.
+
 ## 0002 expose modifyOtherKeys mode through terminal data
 
 status: active
@@ -54,7 +76,7 @@ status: active
 
 patch: `vendor/patches/libghostty-vt/0004-fix-hosted-wuffs-builds.patch`
 
-herdr issue: none; preserves Windows cross-compilation and non-SIMD hosted builds
+herdr issue: none; preserves non-SIMD hosted builds
 
 upstream discussion: not opened
 
@@ -64,28 +86,18 @@ vendored base: `44f2a44df7e8c4a0c6df3f7d872ef3d7ead88e51`
 
 local files:
 
-- `vendor/libghostty-vt/pkg/wuffs/build.zig`
 - `vendor/libghostty-vt/pkg/wuffs/src/main.zig`
 
-reason: Wuffs now needs MSVC libc headers when targeting Windows. Zig's
-`--libc` configuration reaches C compilation, but the translate-c dependency
-requires its own explicit configuration. Forward the same file so cross-builds
-can use an actual Windows SDK instead of changing the target ABI or skipping
-compilation. Native builds without a libc override are unchanged.
-
-The no-libc Wuffs module also exports hidden weak calloc/free stubs. On hosted
+reason: The no-libc Wuffs module exports hidden weak calloc/free stubs. On hosted
 Linux with SIMD disabled, those definitions override the Rust executable's
 libc allocator, causing immediate allocation failures. Limit the stubs to
 freestanding targets; hosted embedders resolve these symbols through libc.
 
-remove when: upstream forwards the build's libc configuration to the Wuffs
-translator and prevents hosted allocator interposition, and both Windows
-cross-compilation and non-SIMD native tests pass without this patch.
+remove when: upstream prevents hosted allocator interposition and non-SIMD native tests pass without this patch.
 
 verification:
 
 ```sh
-LIBGHOSTTY_VT_WINDOWS_LIBC=/path/to/windows-libc.txt just windows-lint
 LIBGHOSTTY_VT_SIMD=false just test-one ghostty
 just maintenance-test
 ```

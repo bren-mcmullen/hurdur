@@ -104,30 +104,17 @@ if(APPLE)
     set(GHOSTTY_VT_LIBNAME "${CMAKE_SHARED_LIBRARY_PREFIX}ghostty-vt${CMAKE_SHARED_LIBRARY_SUFFIX}")
     set(GHOSTTY_VT_SONAME "${CMAKE_SHARED_LIBRARY_PREFIX}ghostty-vt.0${CMAKE_SHARED_LIBRARY_SUFFIX}")
     set(GHOSTTY_VT_REALNAME "${CMAKE_SHARED_LIBRARY_PREFIX}ghostty-vt.0.1.0${CMAKE_SHARED_LIBRARY_SUFFIX}")
-elseif(WIN32)
-    set(GHOSTTY_VT_LIBNAME "ghostty-vt.dll")
-    set(GHOSTTY_VT_REALNAME "ghostty-vt.dll")
-    set(GHOSTTY_VT_IMPLIB "ghostty-vt.lib")
 else()
     set(GHOSTTY_VT_LIBNAME "${CMAKE_SHARED_LIBRARY_PREFIX}ghostty-vt${CMAKE_SHARED_LIBRARY_SUFFIX}")
     set(GHOSTTY_VT_SONAME "${CMAKE_SHARED_LIBRARY_PREFIX}ghostty-vt${CMAKE_SHARED_LIBRARY_SUFFIX}.0")
     set(GHOSTTY_VT_REALNAME "${CMAKE_SHARED_LIBRARY_PREFIX}ghostty-vt${CMAKE_SHARED_LIBRARY_SUFFIX}.0.1.0")
 endif()
 
-if(WIN32)
-    set(GHOSTTY_VT_SHARED_LIBRARY "${ZIG_OUT_DIR}/bin/${GHOSTTY_VT_REALNAME}")
-else()
-    set(GHOSTTY_VT_SHARED_LIBRARY "${ZIG_OUT_DIR}/lib/${GHOSTTY_VT_REALNAME}")
-endif()
+set(GHOSTTY_VT_SHARED_LIBRARY "${ZIG_OUT_DIR}/lib/${GHOSTTY_VT_REALNAME}")
 
 # Static library name.
-# On Windows, the static lib is named "ghostty-vt-static.lib" to avoid
-# colliding with the DLL import library "ghostty-vt.lib".
-if(WIN32)
-    set(GHOSTTY_VT_STATIC_REALNAME "ghostty-vt-static.lib")
-else()
-    set(GHOSTTY_VT_STATIC_REALNAME "libghostty-vt.a")
-endif()
+
+set(GHOSTTY_VT_STATIC_REALNAME "libghostty-vt.a")
 set(GHOSTTY_VT_STATIC_LIBRARY "${ZIG_OUT_DIR}/lib/${GHOSTTY_VT_STATIC_REALNAME}")
 
 # Ensure the output directories exist so CMake doesn't reject the
@@ -164,10 +151,6 @@ if(APPLE)
     set_target_properties(ghostty-vt PROPERTIES
         IMPORTED_SONAME "@rpath/${GHOSTTY_VT_SONAME}"
     )
-elseif(WIN32)
-    set_target_properties(ghostty-vt PROPERTIES
-        IMPORTED_IMPLIB "${ZIG_OUT_DIR}/lib/${GHOSTTY_VT_IMPLIB}"
-    )
 else()
     set_target_properties(ghostty-vt PROPERTIES
         IMPORTED_SONAME "${GHOSTTY_VT_SONAME}"
@@ -181,8 +164,7 @@ add_dependencies(ghostty-vt zig_build_lib_vt)
 # the vendored SIMD dependencies (highway, simdutf). Consumers
 # only need to link libc.
 #
-# On Windows, the SIMD dependencies are not bundled and must be linked
-# separately.
+
 #
 # Building with -Dsimd=false removes all runtime dependencies.
 add_library(ghostty-vt-static STATIC IMPORTED GLOBAL)
@@ -191,14 +173,6 @@ set_target_properties(ghostty-vt-static PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${ZIG_OUT_DIR}/include"
     INTERFACE_COMPILE_DEFINITIONS "GHOSTTY_STATIC"
 )
-if(WIN32)
-    # On Windows, the Zig standard library uses NT API functions
-    # (NtClose, NtCreateSection, etc.) and kernel32 functions that
-    # consumers must link when using the static library.
-    set_target_properties(ghostty-vt-static PROPERTIES
-        INTERFACE_LINK_LIBRARIES "ntdll;kernel32"
-    )
-endif()
 add_dependencies(ghostty-vt-static zig_build_lib_vt)
 
 # --- Install ------------------------------------------------------------------
@@ -206,22 +180,16 @@ add_dependencies(ghostty-vt-static zig_build_lib_vt)
 include(GNUInstallDirs)
 
 # Install shared library
-if(WIN32)
-    # On Windows, install the DLL and PDB to bin/ and the import library to lib/
-    install(FILES "${GHOSTTY_VT_SHARED_LIBRARY}" "${ZIG_OUT_DIR}/bin/ghostty-vt.pdb" TYPE BIN)
-    install(FILES "${ZIG_OUT_DIR}/lib/${GHOSTTY_VT_IMPLIB}" TYPE LIB)
-else()
-    install(FILES "${GHOSTTY_VT_SHARED_LIBRARY}" TYPE LIB)
-    # Install symlinks
-    install(CODE "
-        execute_process(COMMAND \${CMAKE_COMMAND} -E create_symlink
-            \"${GHOSTTY_VT_REALNAME}\"
-            \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/${GHOSTTY_VT_SONAME}\")
-        execute_process(COMMAND \${CMAKE_COMMAND} -E create_symlink
-            \"${GHOSTTY_VT_SONAME}\"
-            \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/${GHOSTTY_VT_LIBNAME}\")
-    ")
-endif()
+install(FILES "${GHOSTTY_VT_SHARED_LIBRARY}" TYPE LIB)
+# Install symlinks
+install(CODE "
+    execute_process(COMMAND \${CMAKE_COMMAND} -E create_symlink
+        \"${GHOSTTY_VT_REALNAME}\"
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/${GHOSTTY_VT_SONAME}\")
+    execute_process(COMMAND \${CMAKE_COMMAND} -E create_symlink
+        \"${GHOSTTY_VT_SONAME}\"
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}/${GHOSTTY_VT_LIBNAME}\")
+")
 
 # Install static library
 install(FILES "${GHOSTTY_VT_STATIC_LIBRARY}" TYPE LIB)
@@ -310,11 +278,7 @@ function(ghostty_vt_add_target)
     # Output paths
     set(_include_dir "${_prefix}/include")
 
-    if(_GVT_ZIG_TARGET MATCHES "windows")
-        set(_static_lib "${_prefix}/lib/ghostty-vt-static.lib")
-        set(_shared_lib "${_prefix}/bin/ghostty-vt.dll")
-        set(_implib "${_prefix}/lib/ghostty-vt.lib")
-    elseif(_GVT_ZIG_TARGET MATCHES "darwin|macos")
+    if(_GVT_ZIG_TARGET MATCHES "darwin|macos")
         set(_static_lib "${_prefix}/lib/libghostty-vt.a")
         set(_shared_lib "${_prefix}/lib/libghostty-vt.0.1.0.dylib")
     else()
@@ -346,11 +310,6 @@ function(ghostty_vt_add_target)
         INTERFACE_INCLUDE_DIRECTORIES "${_include_dir}"
         INTERFACE_COMPILE_DEFINITIONS "GHOSTTY_STATIC"
     )
-    if(_GVT_ZIG_TARGET MATCHES "windows")
-        set_target_properties(${_static_target} PROPERTIES
-            INTERFACE_LINK_LIBRARIES "ntdll;kernel32"
-        )
-    endif()
     add_dependencies(${_static_target} ${_build_target})
 
     # Shared target
@@ -360,11 +319,7 @@ function(ghostty_vt_add_target)
         IMPORTED_LOCATION "${_shared_lib}"
         INTERFACE_INCLUDE_DIRECTORIES "${_include_dir}"
     )
-    if(_GVT_ZIG_TARGET MATCHES "windows")
-        set_target_properties(${_shared_target} PROPERTIES
-            IMPORTED_IMPLIB "${_implib}"
-        )
-    elseif(_GVT_ZIG_TARGET MATCHES "darwin|macos")
+    if(_GVT_ZIG_TARGET MATCHES "darwin|macos")
         set_target_properties(${_shared_target} PROPERTIES
             IMPORTED_SONAME "@rpath/libghostty-vt.0.dylib"
         )

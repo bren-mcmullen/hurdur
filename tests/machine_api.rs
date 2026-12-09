@@ -286,8 +286,6 @@ fn machine_api_routes_structured_payload_and_remote_errors_without_local_fallbac
     assert!(ssh_args.contains("StrictHostKeyChecking=yes"));
     assert!(ssh_args.contains("BatchMode=yes"));
     assert!(!ssh_args.contains("should-not-exist"));
-    // The POSIX bridge script is base64-encoded so Windows OpenSSH cannot expand
-    // it; decode the forwarding command it carries.
     let bridge = ssh_args
         .lines()
         .find(|line| line.contains("base64"))

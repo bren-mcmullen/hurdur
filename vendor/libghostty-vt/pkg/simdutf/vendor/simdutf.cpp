@@ -1737,9 +1737,7 @@ const uint8_t pack_utf32_to_utf16be[16][16] = {
 // only for peculiar build targets.
 
 // The best choice should always come first!
-#ifndef SIMDUTF_REGULAR_VISUAL_STUDIO
 SIMDUTF_DISABLE_UNUSED_WARNING
-#endif
 /* begin file src/simdutf/arm64.h */
 #ifndef SIMDUTF_ARM64_H
 #define SIMDUTF_ARM64_H
@@ -1890,7 +1888,7 @@ public:
 
 
 // This should be the correct header whether
-// you use visual studio or other compilers.
+
 #include <arm_neon.h>
 
 #endif //  SIMDUTF_ARM64_INTRINSICS_H
@@ -1910,15 +1908,7 @@ simdutf_really_inline int count_ones(uint64_t input_num) {
 
 #if SIMDUTF_NEED_TRAILING_ZEROES
 simdutf_really_inline int trailing_zeroes(uint64_t input_num) {
-  #ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  unsigned long ret;
-  // Search the mask data from least significant bit (LSB)
-  // to the most significant bit (MSB) for a set bit (1).
-  _BitScanForward64(&ret, input_num);
-  return (int)ret;
-  #else  // SIMDUTF_REGULAR_VISUAL_STUDIO
   return __builtin_ctzll(input_num);
-  #endif // SIMDUTF_REGULAR_VISUAL_STUDIO
 }
 #endif
 template <typename T> T clear_least_significant_bit(T x) {
@@ -1942,61 +1932,6 @@ namespace arm64 {
 namespace {
 namespace simd {
 
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-namespace {
-  // Start of private section with Visual Studio workaround
-
-  #ifndef simdutf_make_uint8x16_t
-    #define simdutf_make_uint8x16_t(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10,   \
-                                    x11, x12, x13, x14, x15, x16)              \
-      ([=]() {                                                                 \
-        uint8_t array[16] = {x1, x2,  x3,  x4,  x5,  x6,  x7,  x8,             \
-                             x9, x10, x11, x12, x13, x14, x15, x16};           \
-        return vld1q_u8(array);                                                \
-      }())
-  #endif
-  #ifndef simdutf_make_int8x16_t
-    #define simdutf_make_int8x16_t(x1, x2, x3, x4, x5, x6, x7, x8, x9, x10,    \
-                                   x11, x12, x13, x14, x15, x16)               \
-      ([=]() {                                                                 \
-        int8_t array[16] = {x1, x2,  x3,  x4,  x5,  x6,  x7,  x8,              \
-                            x9, x10, x11, x12, x13, x14, x15, x16};            \
-        return vld1q_s8(array);                                                \
-      }())
-  #endif
-
-  #ifndef simdutf_make_uint8x8_t
-    #define simdutf_make_uint8x8_t(x1, x2, x3, x4, x5, x6, x7, x8)             \
-      ([=]() {                                                                 \
-        uint8_t array[8] = {x1, x2, x3, x4, x5, x6, x7, x8};                   \
-        return vld1_u8(array);                                                 \
-      }())
-  #endif
-  #ifndef simdutf_make_int8x8_t
-    #define simdutf_make_int8x8_t(x1, x2, x3, x4, x5, x6, x7, x8)              \
-      ([=]() {                                                                 \
-        int8_t array[8] = {x1, x2, x3, x4, x5, x6, x7, x8};                    \
-        return vld1_s8(array);                                                 \
-      }())
-  #endif
-  #ifndef simdutf_make_uint16x8_t
-    #define simdutf_make_uint16x8_t(x1, x2, x3, x4, x5, x6, x7, x8)            \
-      ([=]() {                                                                 \
-        uint16_t array[8] = {x1, x2, x3, x4, x5, x6, x7, x8};                  \
-        return vld1q_u16(array);                                               \
-      }())
-  #endif
-  #ifndef simdutf_make_int16x8_t
-    #define simdutf_make_int16x8_t(x1, x2, x3, x4, x5, x6, x7, x8)             \
-      ([=]() {                                                                 \
-        int16_t array[8] = {x1, x2, x3, x4, x5, x6, x7, x8};                   \
-        return vld1q_s16(array);                                               \
-      }())
-  #endif
-
-// End of private section with Visual Studio workaround
-} // namespace
-#endif // SIMDUTF_REGULAR_VISUAL_STUDIO
 
 template <typename T> struct simd8;
 
@@ -2071,14 +2006,8 @@ template <> struct simd8<bool> : base_u8<bool> {
   // efficient for most purposes (cutting it down to uint16_t costs performance
   // in some compilers).
   simdutf_really_inline uint32_t to_bitmask() const {
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-    const uint8x16_t bit_mask =
-        simdutf_make_uint8x16_t(0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
-                                0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80);
-#else
     const uint8x16_t bit_mask = {0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
                                  0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80};
-#endif
     auto minput = *this & bit_mask;
     uint8x16_t tmp = vpaddq_u8(minput, minput);
     tmp = vpaddq_u8(tmp, tmp);
@@ -2114,21 +2043,12 @@ template <> struct simd8<uint8_t> : base_u8<uint8_t> {
   // Splat constructor
   simdutf_really_inline simd8(uint8_t _value) : simd8(splat(_value)) {}
   // Member-by-member initialization
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  simdutf_really_inline
-  simd8(uint8_t v0, uint8_t v1, uint8_t v2, uint8_t v3, uint8_t v4, uint8_t v5,
-        uint8_t v6, uint8_t v7, uint8_t v8, uint8_t v9, uint8_t v10,
-        uint8_t v11, uint8_t v12, uint8_t v13, uint8_t v14, uint8_t v15)
-      : simd8(simdutf_make_uint8x16_t(v0, v1, v2, v3, v4, v5, v6, v7, v8, v9,
-                                      v10, v11, v12, v13, v14, v15)) {}
-#else
   simdutf_really_inline
   simd8(uint8_t v0, uint8_t v1, uint8_t v2, uint8_t v3, uint8_t v4, uint8_t v5,
         uint8_t v6, uint8_t v7, uint8_t v8, uint8_t v9, uint8_t v10,
         uint8_t v11, uint8_t v12, uint8_t v13, uint8_t v14, uint8_t v15)
       : simd8(uint8x16_t{v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12,
                          v13, v14, v15}) {}
-#endif
 
   // Repeat 16 values as many times as necessary (usually for lookup tables)
   simdutf_really_inline static simd8<uint8_t>
@@ -2278,11 +2198,9 @@ template <> struct simd8<int8_t> {
   simdutf_really_inline operator const int8x16_t &() const {
     return this->value;
   }
-#ifndef SIMDUTF_REGULAR_VISUAL_STUDIO
   simdutf_really_inline operator const uint8x16_t() const {
     return vreinterpretq_u8_s8(this->value);
   }
-#endif
   simdutf_really_inline operator int8x16_t &() { return this->value; }
 
   // Zero constructor
@@ -2292,21 +2210,12 @@ template <> struct simd8<int8_t> {
   // Array constructor
   simdutf_really_inline simd8(const int8_t *values) : simd8(load(values)) {}
   // Member-by-member initialization
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  simdutf_really_inline simd8(int8_t v0, int8_t v1, int8_t v2, int8_t v3,
-                              int8_t v4, int8_t v5, int8_t v6, int8_t v7,
-                              int8_t v8, int8_t v9, int8_t v10, int8_t v11,
-                              int8_t v12, int8_t v13, int8_t v14, int8_t v15)
-      : simd8(simdutf_make_int8x16_t(v0, v1, v2, v3, v4, v5, v6, v7, v8, v9,
-                                     v10, v11, v12, v13, v14, v15)) {}
-#else
   simdutf_really_inline simd8(int8_t v0, int8_t v1, int8_t v2, int8_t v3,
                               int8_t v4, int8_t v5, int8_t v6, int8_t v7,
                               int8_t v8, int8_t v9, int8_t v10, int8_t v11,
                               int8_t v12, int8_t v13, int8_t v14, int8_t v15)
       : simd8(int8x16_t{v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12,
                         v13, v14, v15}) {}
-#endif
 
   // Store to array
   simdutf_really_inline void store(int8_t dst[16]) const {
@@ -2314,13 +2223,11 @@ template <> struct simd8<int8_t> {
   }
   // Explicit conversion to/from unsigned
   //
-  // Under Visual Studio/ARM64 uint8x16_t and int8x16_t are apparently the same
+
   // type. In theory, we could check this occurrence with std::same_as and
   // std::enabled_if but it is C++14 and relatively ugly and hard to read.
-#ifndef SIMDUTF_REGULAR_VISUAL_STUDIO
   simdutf_really_inline explicit simd8(const uint8x16_t other)
       : simd8(vreinterpretq_s8_u8(other)) {}
-#endif
   simdutf_really_inline operator simd8<uint8_t>() const {
     return vreinterpretq_u8_s8(this->value);
   }
@@ -2411,14 +2318,8 @@ template <typename T> struct simd8x64 {
   }
 
   simdutf_really_inline uint64_t to_bitmask() const {
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-    const uint8x16_t bit_mask =
-        simdutf_make_uint8x16_t(0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
-                                0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80);
-#else
     const uint8x16_t bit_mask = {0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
                                  0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80};
-#endif
     // Add each of the elements next to each other, successively, to stuff each
     // 8 byte mask into one.
     uint8x16_t sum0 =
@@ -2595,10 +2496,8 @@ template <typename T> struct base16_numeric : base16<T> {
 // Signed code units
 template <> struct simd16<int16_t> : base16_numeric<int16_t> {
   simdutf_really_inline simd16() : base16_numeric<int16_t>() {}
-#ifndef SIMDUTF_REGULAR_VISUAL_STUDIO
   simdutf_really_inline simd16(const uint16x8_t _value)
       : base16_numeric<int16_t>(_value) {}
-#endif
   simdutf_really_inline simd16(const int16x8_t _value)
       : base16_numeric<int16_t>(vreinterpretq_u16_s16(_value)) {}
 
@@ -2786,14 +2685,8 @@ template <typename T> struct simd16x32 {
   }
 
   simdutf_really_inline uint64_t to_bitmask() const {
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-    const uint8x16_t bit_mask =
-        simdutf_make_uint8x16_t(0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
-                                0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80);
-#else
     const uint8x16_t bit_mask = {0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
                                  0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80};
-#endif
     // Add each of the elements next to each other, successively, to stuff each
     // 8 byte mask into one.
     uint8x16_t sum0 = vpaddq_u8(
@@ -3062,18 +2955,6 @@ simdutf_really_inline simd64<uint64_t> sum_8bytes(const simd8<uint8_t> v) {
   #endif
 #endif
 
-#ifdef _MSC_VER
-  #if _MSC_VER >= 1930
-    // Visual Studio 2022 and up support VBMI2 under x64 even if the header
-    // avx512vbmi2intrin.h is not found.
-    // Visual Studio 2019 technically supports VBMI2, but the implementation
-    // might be unreliable. Search for visualstudio2019icelakeissue in our
-    // tests.
-    #ifndef SIMDUTF_COMPILER_SUPPORTS_VBMI2
-      #define SIMDUTF_COMPILER_SUPPORTS_VBMI2 1
-    #endif
-  #endif
-#endif
 
 #if SIMDUTF_GCC9OROLDER && SIMDUTF_IS_X86_64
   #define SIMDUTF_IMPLEMENTATION_ICELAKE 0
@@ -3120,11 +3001,6 @@ namespace icelake {} // namespace icelake
 #define SIMDUTF_ICELAKE_INTRINSICS_H
 
 
-#ifdef SIMDUTF_VISUAL_STUDIO
-  // under clang within visual studio, this will include <x86intrin.h>
-  #include <intrin.h> // visual studio or clang
-  #include <immintrin.h>
-#else
 
   #if SIMDUTF_GCC11ORMORE
 // We should not get warnings while including <x86intrin.h> yet we do
@@ -3144,53 +3020,7 @@ SIMDUTF_POP_DISABLE_WARNINGS
   #ifndef _tzcnt_u64
     #define _tzcnt_u64(x) __tzcnt_u64(x)
   #endif // _tzcnt_u64
-#endif   // SIMDUTF_VISUAL_STUDIO
 
-#ifdef SIMDUTF_CLANG_VISUAL_STUDIO
-  /**
-   * You are not supposed, normally, to include these
-   * headers directly. Instead you should either include intrin.h
-   * or x86intrin.h. However, when compiling with clang
-   * under Windows (i.e., when _MSC_VER is set), these headers
-   * only get included *if* the corresponding features are detected
-   * from macros:
-   * e.g., if __AVX2__ is set... in turn,  we normally set these
-   * macros by compiling against the corresponding architecture
-   * (e.g., arch:AVX2, -mavx2, etc.) which compiles the whole
-   * software with these advanced instructions. In simdutf, we
-   * want to compile the whole program for a generic target,
-   * and only target our specific kernels. As a workaround,
-   * we directly include the needed headers. These headers would
-   * normally guard against such usage, but we carefully included
-   * <x86intrin.h>  (or <intrin.h>) before, so the headers
-   * are fooled.
-   */
-  #include <bmiintrin.h>   // for _blsr_u64
-  #include <bmi2intrin.h>  // for _pext_u64, _pdep_u64
-  #include <lzcntintrin.h> // for  __lzcnt64
-  #include <immintrin.h>   // for most things (AVX2, AVX512, _popcnt64)
-  #include <smmintrin.h>
-  #include <tmmintrin.h>
-  #include <avxintrin.h>
-  #include <avx2intrin.h>
-  // Important: we need the AVX-512 headers:
-  #include <avx512fintrin.h>
-  #include <avx512dqintrin.h>
-  #include <avx512cdintrin.h>
-  #include <avx512bwintrin.h>
-  #include <avx512vlintrin.h>
-  #include <avx512vlbwintrin.h>
-  #include <avx512vbmiintrin.h>
-  #include <avx512vbmi2intrin.h>
-  #include <avx512vpopcntdqintrin.h>
-  #include <avx512vpopcntdqvlintrin.h>
-  // unfortunately, we may not get _blsr_u64, but, thankfully, clang
-  // has it as a macro.
-  #ifndef _blsr_u64
-    // we roll our own
-    #define _blsr_u64(n) ((n - 1) & n)
-  #endif //  _blsr_u64
-#endif   // SIMDUTF_CLANG_VISUAL_STUDIO
 
 #if defined(__GNUC__) && !defined(__clang__)
 
@@ -3419,37 +3249,14 @@ namespace simdutf {
 namespace icelake {
 namespace {
 
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-simdutf_really_inline unsigned __int64 count_ones(uint64_t input_num) {
-  // note: we do not support legacy 32-bit Windows
-  return __popcnt64(input_num); // Visual Studio wants two underscores
-}
-#else
 simdutf_really_inline long long int count_ones(uint64_t input_num) {
   return _popcnt64(input_num);
 }
-#endif
 
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-simdutf_really_inline unsigned __int64 count_ones32(uint32_t input_num) {
-  // note: we do not support legacy 32-bit Windows
-  return __popcnt(input_num); // Visual Studio wants two underscores
-}
-#else
 simdutf_really_inline long long int count_ones32(uint32_t input_num) {
   return _popcnt32(input_num);
 }
-#endif
 
-#if SIMDUTF_NEED_TRAILING_ZEROES
-// simdutf_really_inline int trailing_zeroes(uint64_t input_num) {
-//   #if SIMDUTF_REGULAR_VISUAL_STUDIO
-//   return (int)_tzcnt_u64(input_num);
-//   #else  // SIMDUTF_REGULAR_VISUAL_STUDIO
-//   return __builtin_ctzll(input_num);
-//   #endif // SIMDUTF_REGULAR_VISUAL_STUDIO
-// }
-#endif
 
 } // unnamed namespace
 } // namespace icelake
@@ -3814,10 +3621,6 @@ public:
 #define SIMDUTF_HASWELL_INTRINSICS_H
 
 
-#ifdef SIMDUTF_VISUAL_STUDIO
-  // under clang within visual studio, this will include <x86intrin.h>
-  #include <intrin.h> // visual studio or clang
-#else
 
   #if SIMDUTF_GCC11ORMORE
 // We should not get warnings while including <x86intrin.h> yet we do
@@ -3834,46 +3637,7 @@ SIMDUTF_DISABLE_GCC_WARNING(-Wuninitialized)
 SIMDUTF_POP_DISABLE_WARNINGS
   #endif
 
-#endif // SIMDUTF_VISUAL_STUDIO
 
-#ifdef SIMDUTF_CLANG_VISUAL_STUDIO
-  /**
-   * You are not supposed, normally, to include these
-   * headers directly. Instead you should either include intrin.h
-   * or x86intrin.h. However, when compiling with clang
-   * under Windows (i.e., when _MSC_VER is set), these headers
-   * only get included *if* the corresponding features are detected
-   * from macros:
-   * e.g., if __AVX2__ is set... in turn,  we normally set these
-   * macros by compiling against the corresponding architecture
-   * (e.g., arch:AVX2, -mavx2, etc.) which compiles the whole
-   * software with these advanced instructions. In simdutf, we
-   * want to compile the whole program for a generic target,
-   * and only target our specific kernels. As a workaround,
-   * we directly include the needed headers. These headers would
-   * normally guard against such usage, but we carefully included
-   * <x86intrin.h>  (or <intrin.h>) before, so the headers
-   * are fooled.
-   */
-  #include <bmiintrin.h>   // for _blsr_u64
-  #include <lzcntintrin.h> // for  __lzcnt64
-  #include <immintrin.h>   // for most things (AVX2, AVX512, _popcnt64)
-  #include <smmintrin.h>
-  #include <tmmintrin.h>
-  #include <avxintrin.h>
-  #include <avx2intrin.h>
-  // unfortunately, we may not get _blsr_u64, but, thankfully, clang
-  // has it as a macro.
-  #ifndef _blsr_u64
-    // we roll our own
-    #define _blsr_u64(n) (((n) - 1) & (n))
-  #endif //  _blsr_u64
-  // Same issue with _blsmsk_u32:
-  #ifndef _blsmsk_u32
-    // we roll our own
-    #define _blsmsk_u32(n) (((n) - 1) ^ (n))
-  #endif //  _blsmsk_u32
-#endif   // SIMDUTF_CLANG_VISUAL_STUDIO
 
 #endif // SIMDUTF_HASWELL_INTRINSICS_H
 /* end file src/simdutf/haswell/intrinsics.h */
@@ -3908,24 +3672,13 @@ namespace simdutf {
 namespace haswell {
 namespace {
 
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-simdutf_really_inline unsigned __int64 count_ones(uint64_t input_num) {
-  // note: we do not support legacy 32-bit Windows
-  return __popcnt64(input_num); // Visual Studio wants two underscores
-}
-#else
 simdutf_really_inline long long int count_ones(uint64_t input_num) {
   return _popcnt64(input_num);
 }
-#endif
 
 #if SIMDUTF_NEED_TRAILING_ZEROES
 simdutf_really_inline int trailing_zeroes(uint64_t input_num) {
-  #if SIMDUTF_REGULAR_VISUAL_STUDIO
-  return (int)_tzcnt_u64(input_num);
-  #else  // SIMDUTF_REGULAR_VISUAL_STUDIO
   return __builtin_ctzll(input_num);
-  #endif // SIMDUTF_REGULAR_VISUAL_STUDIO
 }
 #endif
 
@@ -4905,10 +4658,6 @@ public:
 #ifndef SIMDUTF_WESTMERE_INTRINSICS_H
 #define SIMDUTF_WESTMERE_INTRINSICS_H
 
-#ifdef SIMDUTF_VISUAL_STUDIO
-  // under clang within visual studio, this will include <x86intrin.h>
-  #include <intrin.h> // visual studio or clang
-#else
 
   #if SIMDUTF_GCC11ORMORE
 // We should not get warnings while including <x86intrin.h> yet we do
@@ -4925,19 +4674,7 @@ SIMDUTF_DISABLE_GCC_WARNING(-Wuninitialized)
 SIMDUTF_POP_DISABLE_WARNINGS
   #endif
 
-#endif // SIMDUTF_VISUAL_STUDIO
 
-#ifdef SIMDUTF_CLANG_VISUAL_STUDIO
-  /**
-   * You are not supposed, normally, to include these
-   * headers directly. Instead you should either include intrin.h
-   * or x86intrin.h. However, when compiling with clang
-   * under Windows (i.e., when _MSC_VER is set), these headers
-   * only get included *if* the corresponding features are detected
-   * from macros:
-   */
-  #include <smmintrin.h> // for _mm_alignr_epi8
-#endif
 
 #endif // SIMDUTF_WESTMERE_INTRINSICS_H
 /* end file src/simdutf/westmere/intrinsics.h */
@@ -4966,26 +4703,13 @@ namespace simdutf {
 namespace westmere {
 namespace {
 
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-simdutf_really_inline unsigned __int64 count_ones(uint64_t input_num) {
-  // note: we do not support legacy 32-bit Windows
-  return __popcnt64(input_num); // Visual Studio wants two underscores
-}
-#else
 simdutf_really_inline long long int count_ones(uint64_t input_num) {
   return _popcnt64(input_num);
 }
-#endif
 
 #if SIMDUTF_NEED_TRAILING_ZEROES
 simdutf_really_inline int trailing_zeroes(uint64_t input_num) {
-  #if SIMDUTF_REGULAR_VISUAL_STUDIO
-  unsigned long ret;
-  _BitScanForward64(&ret, input_num);
-  return (int)ret;
-  #else  // SIMDUTF_REGULAR_VISUAL_STUDIO
   return __builtin_ctzll(input_num);
-  #endif // SIMDUTF_REGULAR_VISUAL_STUDIO
 }
 #endif
 
@@ -5993,7 +5717,7 @@ public:
 
 
 // This should be the correct header whether
-// you use visual studio or other compilers.
+
 #include <altivec.h>
 
 // These are defined by altivec.h in GCC toolchain, it is safe to undef them.
@@ -6015,16 +5739,9 @@ namespace simdutf {
 namespace ppc64 {
 namespace {
 
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-simdutf_really_inline int count_ones(uint64_t input_num) {
-  // note: we do not support legacy 32-bit Windows
-  return __popcnt64(input_num); // Visual Studio wants two underscores
-}
-#else
 simdutf_really_inline int count_ones(uint64_t input_num) {
   return __builtin_popcountll(input_num);
 }
-#endif
 
 #if SIMDUTF_NEED_TRAILING_ZEROES
 simdutf_really_inline int trailing_zeroes(uint64_t input_num) {
@@ -7894,7 +7611,7 @@ SIMDUTF_TARGET_LASX
 
 
 // This should be the correct header whether
-// you use visual studio or other compilers.
+
 #include <lsxintrin.h>
 #include <lasxintrin.h>
 
@@ -9324,7 +9041,7 @@ public:
 
 
 // This should be the correct header whether
-// you use visual studio or other compilers.
+
 #include <lsxintrin.h>
 
 /*
@@ -10515,9 +10232,7 @@ namespace {} // unnamed namespace
 #endif // SIMDUTF_IMPLEMENTATION_FALLBACK
 #endif // SIMDUTF_FALLBACK_H
 /* end file src/simdutf/fallback.h */
-#ifndef SIMDUTF_REGULAR_VISUAL_STUDIO
 SIMDUTF_POP_DISABLE_WARNINGS
-#endif
 
 // The scalar routines should be included once.
 
@@ -11306,7 +11021,7 @@ available_implementation_list::detect_best_supported() const noexcept {
 const implementation *
 detect_best_supported_implementation_on_first_use::set_best() const noexcept {
   SIMDUTF_PUSH_DISABLE_WARNINGS
-  SIMDUTF_DISABLE_DEPRECATED_WARNING // Disable CRT_SECURE warning on MSVC:
+  SIMDUTF_DISABLE_DEPRECATED_WARNING
                                      // manually verified this is safe
       char *force_implementation_name = getenv("SIMDUTF_FORCE_IMPLEMENTATION");
   SIMDUTF_POP_DISABLE_WARNINGS
@@ -11836,12 +11551,7 @@ must_be_2_3_continuation(const simd8<uint8_t> prev2,
 simdutf_really_inline uint16x4_t convert_utf8_3_byte_to_utf16(uint8x16_t in) {
   // Low half contains  10cccccc|1110aaaa
   // High half contains 10bbbbbb|10bbbbbb
-  #ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  const uint8x16_t sh = simdutf_make_uint8x16_t(0, 2, 3, 5, 6, 8, 9, 11, 1, 1,
-                                                4, 4, 7, 7, 10, 10);
-  #else
   const uint8x16_t sh = {0, 2, 3, 5, 6, 8, 9, 11, 1, 1, 4, 4, 7, 7, 10, 10};
-  #endif
   uint8x16_t perm = vqtbl1q_u8(in, sh);
   // Split into half vectors.
   // 10cccccc|1110aaaa
@@ -12049,13 +11759,8 @@ arm_convert_latin1_to_utf8(const char *latin1_input, size_t len,
     const uint8x16_t utf8_unpacked =
         vreinterpretq_u8_u16(vbslq_u16(one_byte_bytemask, in16, t4));
     // 3. prepare bitmask for 8-bit lookup
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-    const uint16x8_t mask = simdutf_make_uint16x8_t(
-        0x0001, 0x0004, 0x0010, 0x0040, 0x0002, 0x0008, 0x0020, 0x0080);
-#else
     const uint16x8_t mask = {0x0001, 0x0004, 0x0010, 0x0040,
                              0x0002, 0x0008, 0x0020, 0x0080};
-#endif
     uint16_t m2 = vaddvq_u16(vandq_u16(one_byte_bytemask, mask));
     // 4. pack the bytes
     const uint8_t *row =
@@ -12469,17 +12174,8 @@ size_t encode_base64_impl(char *dst, const char *src, size_t srclen,
       'N', 'd', 't', '9', 'O', 'e', 'u', '-', 'P', 'f', 'v', '_',
   };
   const uint8x16_t v3f = vdupq_n_u8(0x3f);
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  // When trying to load a uint8_t array, Visual Studio might
-  // error with: error C2664: '__n128x4 neon_ld4m_q8(const char *)':
-  // cannot convert argument 1 from 'const uint8_t [64]' to 'const char *
-  const uint8x16x4_t table = vld4q_u8(
-      (reinterpret_cast<const char *>(options & base64_url) ? source_table_url
-                                                            : source_table));
-#else
   const uint8x16x4_t table =
       vld4q_u8((options & base64_url) ? source_table_url : source_table);
-#endif
   size_t i = 0;
   for (; i + 16 * 3 <= srclen; i += 16 * 3) {
     const uint8x16x3_t in = vld3q_u8((const uint8_t *)src + i);
@@ -12600,12 +12296,7 @@ static inline void compress(uint8x16_t data, uint16_t mask, char *output) {
   uint64x2_t compactmasku64 = {tables::base64::thintable_epi8[mask1],
                                tables::base64::thintable_epi8[mask2]};
   uint8x16_t compactmask = vreinterpretq_u8_u64(compactmasku64);
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  const uint8x16_t off =
-      simdutf_make_uint8x16_t(0, 0, 0, 0, 0, 0, 0, 0, 8, 8, 8, 8, 8, 8, 8, 8);
-#else
   const uint8x16_t off = {0, 0, 0, 0, 0, 0, 0, 0, 8, 8, 8, 8, 8, 8, 8, 8};
-#endif
 
   compactmask = vaddq_u8(compactmask, off);
   uint8x16_t pruned = vqtbl1q_u8(data, compactmask);
@@ -12641,21 +12332,6 @@ uint64_t to_base64_mask(block64 *b, bool *error) {
   uint8x16_t hi_bits2 = vshrq_n_u8(b->chunks[2], 3);
   uint8x16_t hi_bits3 = vshrq_n_u8(b->chunks[3], 3);
   uint8x16_t lut_lo;
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  if (default_or_url) {
-    lut_lo =
-        simdutf_make_uint8x16_t(0xa9, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8,
-                                0xf8, 0xf9, 0xf1, 0xa2, 0xa1, 0xa5, 0xa0, 0xa6);
-  } else if (base64_url) {
-    lut_lo =
-        simdutf_make_uint8x16_t(0xa9, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8,
-                                0xf8, 0xf9, 0xf1, 0xa0, 0xa1, 0xa5, 0xa0, 0xa2);
-  } else {
-    lut_lo =
-        simdutf_make_uint8x16_t(0xa9, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8,
-                                0xf8, 0xf9, 0xf1, 0xa2, 0xa1, 0xa1, 0xa0, 0xa4);
-  }
-#else
   if (default_or_url) {
     lut_lo = uint8x16_t{0xa9, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8,
                         0xf8, 0xf9, 0xf1, 0xa2, 0xa1, 0xa5, 0xa0, 0xa6};
@@ -12666,27 +12342,11 @@ uint64_t to_base64_mask(block64 *b, bool *error) {
     lut_lo = uint8x16_t{0xa9, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8, 0xf8,
                         0xf8, 0xf9, 0xf1, 0xa2, 0xa1, 0xa1, 0xa0, 0xa4};
   }
-#endif
   uint8x16_t lo0 = vqtbl1q_u8(lut_lo, lo_nibbles0);
   uint8x16_t lo1 = vqtbl1q_u8(lut_lo, lo_nibbles1);
   uint8x16_t lo2 = vqtbl1q_u8(lut_lo, lo_nibbles2);
   uint8x16_t lo3 = vqtbl1q_u8(lut_lo, lo_nibbles3);
   uint8x16_t lut_hi;
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  if (default_or_url) {
-    lut_hi =
-        simdutf_make_uint8x16_t(0x0, 0x1, 0x0, 0x0, 0x1, 0x6, 0x8, 0x8, 0x10,
-                                0x20, 0x20, 0x12, 0x40, 0x80, 0x80, 0x40);
-  } else if (base64_url) {
-    lut_hi =
-        simdutf_make_uint8x16_t(0x0, 0x1, 0x0, 0x0, 0x1, 0x6, 0x8, 0x8, 0x10,
-                                0x20, 0x20, 0x12, 0x40, 0x80, 0x80, 0x40);
-  } else {
-    lut_hi =
-        simdutf_make_uint8x16_t(0x0, 0x1, 0x0, 0x0, 0x1, 0x6, 0x8, 0x8, 0x10,
-                                0x20, 0x20, 0x10, 0x40, 0x80, 0x80, 0x40);
-  }
-#else
   if (default_or_url) {
     lut_hi = uint8x16_t{0x0,  0x1,  0x0,  0x0,  0x1,  0x6,  0x8,  0x8,
                         0x10, 0x20, 0x20, 0x12, 0x40, 0x80, 0x80, 0x40};
@@ -12697,7 +12357,6 @@ uint64_t to_base64_mask(block64 *b, bool *error) {
     lut_hi = uint8x16_t{0x0,  0x1,  0x0,  0x0,  0x1,  0x6,  0x8,  0x8,
                         0x10, 0x20, 0x20, 0x10, 0x40, 0x80, 0x80, 0x40};
   }
-#endif
   uint8x16_t hi0 = vqtbl1q_u8(lut_hi, hi_bits0);
   uint8x16_t hi1 = vqtbl1q_u8(lut_hi, hi_bits1);
   uint8x16_t hi2 = vqtbl1q_u8(lut_hi, hi_bits2);
@@ -12711,14 +12370,8 @@ uint64_t to_base64_mask(block64 *b, bool *error) {
 
   uint8_t checks =
       vminvq_u8(vminq_u8(vminq_u8(res0, res1), vminq_u8(res2, res3)));
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  const uint8x16_t bit_mask =
-      simdutf_make_uint8x16_t(0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
-                              0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80);
-#else
   const uint8x16_t bit_mask = {0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80,
                                0x01, 0x02, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80};
-#endif
   uint64_t badcharmask = 0;
   *error = checks == 0;
   if (checks <= 1) {
@@ -12739,21 +12392,6 @@ uint64_t to_base64_mask(block64 *b, bool *error) {
   // This is the transformation step that can be done while we are waiting for
   // sum0
   uint8x16_t roll_lut;
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  if (default_or_url) {
-    roll_lut =
-        simdutf_make_uint8x16_t(0xBF, 0xE0, 0xB9, 0x13, 0x04, 0xBF, 0xBF, 0xB9,
-                                0xB9, 0x00, 0xFF, 0x11, 0xFF, 0xBF, 0x10, 0xB9);
-  } else if (base64_url) {
-    roll_lut =
-        simdutf_make_uint8x16_t(0xB9, 0xB9, 0xBF, 0xBF, 0x04, 0x11, 0xE0, 0x00,
-                                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
-  } else {
-    roll_lut =
-        simdutf_make_uint8x16_t(0xB9, 0xB9, 0xBF, 0xBF, 0x04, 0x10, 0x13, 0x00,
-                                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00);
-  }
-#else
   if (default_or_url) {
     roll_lut = uint8x16_t{0xBF, 0xE0, 0xB9, 0x13, 0x04, 0xBF, 0xBF, 0xB9,
                           0xB9, 0x00, 0xFF, 0x11, 0xFF, 0xBF, 0x10, 0xB9};
@@ -12764,18 +12402,11 @@ uint64_t to_base64_mask(block64 *b, bool *error) {
     roll_lut = uint8x16_t{0xB9, 0xB9, 0xBF, 0xBF, 0x04, 0x10, 0x13, 0x00,
                           0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
   }
-#endif
   uint8x16_t roll0, roll1, roll2, roll3;
   if (default_or_url) {
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-    const uint8x16_t delta_asso =
-        simdutf_make_uint8x16_t(0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
-                                0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x00, 0x16);
-#else
     const uint8x16_t delta_asso =
         uint8x16_t{0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
                    0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x00, 0x16};
-#endif
     // the logic of translating is based on westmere
     uint8x16_t delta_hash0 =
         vrhaddq_u8(vqtbl1q_u8(delta_asso, lo_nibbles0), hi_bits0);
@@ -12868,12 +12499,7 @@ static size_t compress_block_single(block64 *b, uint64_t mask, char *output) {
   const int8_t pos = pos64 & 0xf;
 
   // Predefine the index vector
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-  const uint8x16_t v1 = simdutf_make_uint8x16_t(0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
-                                                10, 11, 12, 13, 14, 15);
-#else  // SIMDUTF_REGULAR_VISUAL_STUDIO
   const uint8x16_t v1 = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
-#endif // SIMDUTF_REGULAR_VISUAL_STUDIO
 
   switch (pos64 >> 4) {
   case 0b00: {
@@ -13441,13 +13067,8 @@ arm_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_out) {
         const uint8x16_t utf8_unpacked = vreinterpretq_u8_u16(
             vbslq_u16(one_byte_bytemask, utf16_packed, t4));
         // 3. prepare bitmask for 8-bit lookup
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-        const uint16x8_t mask = simdutf_make_uint16x8_t(
-            0x0001, 0x0004, 0x0010, 0x0040, 0x0002, 0x0008, 0x0020, 0x0080);
-#else
         const uint16x8_t mask = {0x0001, 0x0004, 0x0010, 0x0040,
                                  0x0002, 0x0008, 0x0020, 0x0080};
-#endif
         uint16_t m2 = vaddvq_u16(vandq_u16(one_byte_bytemask, mask));
         // 4. pack the bytes
         const uint8_t *row =
@@ -13471,13 +13092,8 @@ arm_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_out) {
                                 vcgeq_u16(utf16_packed, v_d800)),
                       forbidden_bytemask);
 
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-        const uint16x8_t dup_even = simdutf_make_uint16x8_t(
-            0x0000, 0x0202, 0x0404, 0x0606, 0x0808, 0x0a0a, 0x0c0c, 0x0e0e);
-#else
         const uint16x8_t dup_even = {0x0000, 0x0202, 0x0404, 0x0606,
                                      0x0808, 0x0a0a, 0x0c0c, 0x0e0e};
-#endif
         /* In this branch we handle three cases:
           1. [0000|0000|0ccc|cccc] => [0ccc|cccc]                           -
           single UFT-8 byte
@@ -13541,17 +13157,10 @@ arm_convert_utf32_to_utf8(const char32_t *buf, size_t len, char *utf8_out) {
         // 5. compress 32-bit code units into 1, 2 or 3 bytes -- 2 x shuffle
         const uint16x8_t v_007f = vmovq_n_u16((uint16_t)0x007F);
         const uint16x8_t one_byte_bytemask = vcleq_u16(utf16_packed, v_007f);
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-        const uint16x8_t onemask = simdutf_make_uint16x8_t(
-            0x0001, 0x0004, 0x0010, 0x0040, 0x0100, 0x0400, 0x1000, 0x4000);
-        const uint16x8_t twomask = simdutf_make_uint16x8_t(
-            0x0002, 0x0008, 0x0020, 0x0080, 0x0200, 0x0800, 0x2000, 0x8000);
-#else
         const uint16x8_t onemask = {0x0001, 0x0004, 0x0010, 0x0040,
                                     0x0100, 0x0400, 0x1000, 0x4000};
         const uint16x8_t twomask = {0x0002, 0x0008, 0x0020, 0x0080,
                                     0x0200, 0x0800, 0x2000, 0x8000};
-#endif
         const uint16x8_t combined =
             vorrq_u16(vandq_u16(one_byte_bytemask, onemask),
                       vandq_u16(one_or_two_bytes_bytemask, twomask));
@@ -13692,13 +13301,8 @@ arm_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
         const uint8x16_t utf8_unpacked = vreinterpretq_u8_u16(
             vbslq_u16(one_byte_bytemask, utf16_packed, t4));
         // 3. prepare bitmask for 8-bit lookup
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-        const uint16x8_t mask = simdutf_make_uint16x8_t(
-            0x0001, 0x0004, 0x0010, 0x0040, 0x0002, 0x0008, 0x0020, 0x0080);
-#else
         const uint16x8_t mask = {0x0001, 0x0004, 0x0010, 0x0040,
                                  0x0002, 0x0008, 0x0020, 0x0080};
-#endif
         uint16_t m2 = vaddvq_u16(vandq_u16(one_byte_bytemask, mask));
         // 4. pack the bytes
         const uint8_t *row =
@@ -13726,13 +13330,8 @@ arm_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
                                 reinterpret_cast<char *>(utf8_output));
         }
 
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-        const uint16x8_t dup_even = simdutf_make_uint16x8_t(
-            0x0000, 0x0202, 0x0404, 0x0606, 0x0808, 0x0a0a, 0x0c0c, 0x0e0e);
-#else
         const uint16x8_t dup_even = {0x0000, 0x0202, 0x0404, 0x0606,
                                      0x0808, 0x0a0a, 0x0c0c, 0x0e0e};
-#endif
         /* In this branch we handle three cases:
           1. [0000|0000|0ccc|cccc] => [0ccc|cccc]                           -
           single UFT-8 byte
@@ -13796,17 +13395,10 @@ arm_convert_utf32_to_utf8_with_errors(const char32_t *buf, size_t len,
         // 5. compress 32-bit code units into 1, 2 or 3 bytes -- 2 x shuffle
         const uint16x8_t v_007f = vmovq_n_u16((uint16_t)0x007F);
         const uint16x8_t one_byte_bytemask = vcleq_u16(utf16_packed, v_007f);
-#ifdef SIMDUTF_REGULAR_VISUAL_STUDIO
-        const uint16x8_t onemask = simdutf_make_uint16x8_t(
-            0x0001, 0x0004, 0x0010, 0x0040, 0x0100, 0x0400, 0x1000, 0x4000);
-        const uint16x8_t twomask = simdutf_make_uint16x8_t(
-            0x0002, 0x0008, 0x0020, 0x0080, 0x0200, 0x0800, 0x2000, 0x8000);
-#else
         const uint16x8_t onemask = {0x0001, 0x0004, 0x0010, 0x0040,
                                     0x0100, 0x0400, 0x1000, 0x4000};
         const uint16x8_t twomask = {0x0002, 0x0008, 0x0020, 0x0080,
                                     0x0200, 0x0800, 0x2000, 0x8000};
-#endif
         const uint16x8_t combined =
             vorrq_u16(vandq_u16(one_byte_bytemask, onemask),
                       vandq_u16(one_or_two_bytes_bytemask, twomask));
@@ -14164,7 +13756,7 @@ struct utf8_checker {
     if (simdutf_likely(is_ascii(input))) {
       this->error |= this->prev_incomplete;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       static_assert((simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
                         (simd8x64<uint8_t>::NUM_CHUNKS == 4),
@@ -14491,7 +14083,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -14578,7 +14170,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -14938,7 +14530,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -15027,7 +14619,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -15149,7 +14741,7 @@ simdutf_really_inline size_t convert_valid(const char *in, size_t size,
       latin1_output += 64;
       pos += 64;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       uint64_t utf8_continuation_mask =
           input.lt(-65 + 1); // -64 is 1100 0000 in twos complement. Note: in
@@ -22280,7 +21872,7 @@ struct utf8_checker {
     if (simdutf_likely(is_ascii(input))) {
       this->error |= this->prev_incomplete;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       static_assert((simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
                         (simd8x64<uint8_t>::NUM_CHUNKS == 4),
@@ -22652,7 +22244,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -22739,7 +22331,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -23195,7 +22787,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -23284,7 +22876,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -23406,7 +22998,7 @@ simdutf_really_inline size_t convert_valid(const char *in, size_t size,
       latin1_output += 64;
       pos += 64;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       uint64_t utf8_continuation_mask =
           input.lt(-65 + 1); // -64 is 1100 0000 in twos complement. Note: in
@@ -27099,7 +26691,7 @@ struct utf8_checker {
     if (simdutf_likely(is_ascii(input))) {
       this->error |= this->prev_incomplete;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       static_assert((simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
                         (simd8x64<uint8_t>::NUM_CHUNKS == 4),
@@ -27373,7 +26965,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -27460,7 +27052,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -28113,7 +27705,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -28202,7 +27794,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -28324,7 +27916,7 @@ simdutf_really_inline size_t convert_valid(const char *in, size_t size,
       latin1_output += 64;
       pos += 64;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       uint64_t utf8_continuation_mask =
           input.lt(-65 + 1); // -64 is 1100 0000 in twos complement. Note: in
@@ -32186,7 +31778,7 @@ struct utf8_checker {
     if (simdutf_likely(is_ascii(input))) {
       this->error |= this->prev_incomplete;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       static_assert((simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
                         (simd8x64<uint8_t>::NUM_CHUNKS == 4),
@@ -32556,7 +32148,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -32643,7 +32235,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -33096,7 +32688,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -33185,7 +32777,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -33307,7 +32899,7 @@ simdutf_really_inline size_t convert_valid(const char *in, size_t size,
       latin1_output += 64;
       pos += 64;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       uint64_t utf8_continuation_mask =
           input.lt(-65 + 1); // -64 is 1100 0000 in twos complement. Note: in
@@ -36596,7 +36188,7 @@ struct utf8_checker {
     if (simdutf_likely(is_ascii(input))) {
       this->error |= this->prev_incomplete;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       static_assert((simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
                         (simd8x64<uint8_t>::NUM_CHUNKS == 4),
@@ -36910,7 +36502,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -36999,7 +36591,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -37121,7 +36713,7 @@ simdutf_really_inline size_t convert_valid(const char *in, size_t size,
       latin1_output += 64;
       pos += 64;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       uint64_t utf8_continuation_mask =
           input.lt(-65 + 1); // -64 is 1100 0000 in twos complement. Note: in
@@ -37366,7 +36958,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -37453,7 +37045,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -40455,7 +40047,7 @@ struct utf8_checker {
     if (simdutf_likely(is_ascii(input))) {
       this->error |= this->prev_incomplete;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       static_assert((simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
                         (simd8x64<uint8_t>::NUM_CHUNKS == 4),
@@ -40769,7 +40361,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -40858,7 +40450,7 @@ struct validating_transcoder {
         latin1_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -40980,7 +40572,7 @@ simdutf_really_inline size_t convert_valid(const char *in, size_t size,
       latin1_output += 64;
       pos += 64;
     } else {
-      // you might think that a for-loop would work, but under Visual Studio, it
+
       // is not good enough.
       uint64_t utf8_continuation_mask =
           input.lt(-65 + 1); // -64 is 1100 0000 in twos complement. Note: in
@@ -41226,7 +40818,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||
@@ -41313,7 +40905,7 @@ struct validating_transcoder {
         utf32_output += 64;
         pos += 64;
       } else {
-        // you might think that a for-loop would work, but under Visual Studio,
+
         // it is not good enough.
         static_assert(
             (simd8x64<uint8_t>::NUM_CHUNKS == 2) ||

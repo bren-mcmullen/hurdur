@@ -128,8 +128,8 @@ fn find<'a>(client: &Client, panes: &'a [Value], root: &Path) -> Result<Option<P
         for process in foreground {
             let argv = &process["argv"];
             let program = argv[0].as_str().unwrap_or_default();
-            let name = program.rsplit(['/', '\\']).next().unwrap_or_default();
-            if matches!(name, "herdr-agent-grid" | "herdr-agent-grid.exe") && argv[1] == "--stay" {
+            let name = program.rsplit('/').next().unwrap_or_default();
+            if name == "herdr-agent-grid" && argv[1] == "--stay" {
                 return Ok(Some(Panel::Running(pane)));
             }
             if foreground.len() == 1
@@ -137,16 +137,7 @@ fn find<'a>(client: &Client, panes: &'a [Value], root: &Path) -> Result<Option<P
                 && process["cwd"].as_str() == Some(cwd)
                 && matches!(
                     name.trim_start_matches('-'),
-                    "zsh"
-                        | "bash"
-                        | "fish"
-                        | "sh"
-                        | "dash"
-                        | "ksh"
-                        | "nu"
-                        | "cmd.exe"
-                        | "powershell.exe"
-                        | "pwsh.exe"
+                    "zsh" | "bash" | "fish" | "sh" | "dash" | "ksh" | "nu"
                 )
             {
                 restored = Some(Panel::Restored(pane));

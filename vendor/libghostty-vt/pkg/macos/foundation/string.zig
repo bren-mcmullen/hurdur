@@ -124,7 +124,6 @@ pub const StringComparison = packed struct {
 pub const StringEncoding = enum(u32) {
     invalid = 0xffffffff,
     mac_roman = 0,
-    windows_latin1 = 0x0500,
     iso_latin1 = 0x0201,
     nextstep_latin = 0x0B01,
     ascii = 0x0600,

@@ -1,8 +1,5 @@
 //! Provides libintl for macOS.
 //!
-//! IMPORTANT: This is only for macOS. We could support other platforms
-//! if/when we need to but generally Linux provides libintl in libc.
-//! Windows we'll have to figure out when we get there.
 //!
 //! Since this is only for macOS, there's a lot of hardcoded stuff
 //! here that assumes macOS. For example, I generated the config.h

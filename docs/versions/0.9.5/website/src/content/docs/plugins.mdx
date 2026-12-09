@@ -24,8 +24,7 @@ There is no separate plugin SDK or restricted command set. The entire Herdr CLI
 is the plugin API. Every command in the
 [CLI reference](/docs/cli-reference/) is available to a plugin, and a plugin can
 run anything you can run yourself as `herdr ...`. Most plugins should call Herdr
-through `HERDR_BIN_PATH`, which points at the running Herdr binary. That keeps
-plugins portable across Unix sockets and Windows named pipes. Use the
+through `HERDR_BIN_PATH`, which points at the running Herdr binary. Use the
 [socket API](/docs/socket-api/) when you want to send raw JSON requests yourself.
 
 Runtime action registration and native non-terminal plugin UI are not part of
@@ -63,7 +62,7 @@ name = "Layout"
 version = "0.1.0"
 min_herdr_version = "0.7.0"
 description = "Apply project layouts"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[build]]
 command = ["npm", "ci"]
@@ -110,7 +109,7 @@ They may use ASCII letters, digits, colon, underscore, and hyphen, but not
 dots. Each id type must be unique inside a plugin. Herdr qualifies action ids
 as `plugin.id.action` when it needs a globally unique name.
 
-Use `platforms = ["linux", "macos", "windows"]` to declare where the plugin
+Use `platforms = ["linux", "macos"]` to declare where the plugin
 can run. Build commands, startup hooks, actions, event hooks, panes, and link
 handlers can also declare their own `platforms`; item-level platforms override
 the top-level list. Local plugins without top-level `platforms` link with a
@@ -137,7 +136,7 @@ name = "Workspace Tools"
 version = "0.1.0"
 min_herdr_version = "0.7.0"
 description = "Small workspace helpers"
-platforms = ["linux", "macos", "windows"]
+platforms = ["linux", "macos"]
 
 [[actions]]
 id = "list-workspaces"
@@ -163,7 +162,7 @@ process.exit(result.status ?? 1);
 ```
 
 This example uses Node, but nothing about plugins requires Node. The manifest
-could launch Bash, PowerShell, Python, Rust, Go, Lua, Bun, or any other command
+could launch Bash, Python, Rust, Go, Lua, Bun, or any other command
 available on the user's machine.
 
 ## Install and link
@@ -289,10 +288,7 @@ available for that invocation. Shell plugins can read the individual env vars
 for common ids, or parse the context JSON for the full shape.
 
 Use `HERDR_BIN_PATH` when a plugin needs to call Herdr portably from Node,
-PowerShell, Bash, or another runtime. The raw socket transport behind
-`HERDR_SOCKET_PATH` is OS-specific: Unix clients connect to a Unix socket path,
-while Windows clients connect to a named pipe. CLI calls through
-`HERDR_BIN_PATH` avoid that transport difference. See the
+Bash, or another runtime. `HERDR_SOCKET_PATH` points to the Unix domain socket. See the
 [CLI reference](/docs/cli-reference/) for available commands and
 [socket API](/docs/socket-api/) for raw request shapes.
 
@@ -337,11 +333,6 @@ available through `HERDR_PLUGIN_CONTEXT_JSON`.
 Opening a popup returns `ui_busy` while Settings, Copy mode, or another Herdr
 modal is active, and `plugin.pane.open` returns an `ok` result after launch.
 
-On Windows, build commands, action commands, and event commands resolve common
-`PATHEXT` shims such as `npm.cmd`, `bun.cmd`, and `pnpm.cmd` when the bare
-command is on `PATH`. Pane commands use Herdr's normal Windows pane launcher and
-must still be valid Windows argv commands.
-
 ## Keybindings
 
 Bind a key to an installed plugin action:
@@ -368,7 +359,7 @@ name an action declared by the same plugin. Link handler actions receive
 `HERDR_PLUGIN_CLICKED_URL` and `HERDR_PLUGIN_LINK_HANDLER_ID`. Handlers are
 checked in manifest order inside each plugin.
 
-Link clicks invoke plugins only while `ui.mouse_capture` is enabled. Matching handlers run first. A launch failure shows an error and stops. Without a matching handler, only HTTP(S) links open externally. When capture is disabled, the outer terminal handles explicit hyperlinks using its own shortcuts and warnings. See [mouse controls](/docs/quick-start/#use-the-mouse) for the Windows Terminal URL detection caveat.
+Link clicks invoke plugins only while `ui.mouse_capture` is enabled. Matching handlers run first. A launch failure shows an error and stops. Without a matching handler, only HTTP(S) links open externally. When capture is disabled, the outer terminal handles explicit hyperlinks using its own shortcuts and warnings.
 
 ## Storage
 

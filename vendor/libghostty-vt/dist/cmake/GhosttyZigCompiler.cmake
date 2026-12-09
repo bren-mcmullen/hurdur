@@ -2,12 +2,12 @@
 #
 # Provides ghostty_zig_compiler() which configures zig cc / zig c++ as
 # the C/CXX compiler for a given Zig target triple. It creates small
-# wrapper scripts (shell on Unix, .cmd on Windows) and sets the
+# wrapper scripts and sets the
 # following CMake variables in the caller's scope:
 #
 #   CMAKE_C_COMPILER, CMAKE_CXX_COMPILER,
 #   CMAKE_C_COMPILER_FORCED, CMAKE_CXX_COMPILER_FORCED,
-#   CMAKE_SYSTEM_NAME, CMAKE_EXECUTABLE_SUFFIX (Windows only)
+#   CMAKE_SYSTEM_NAME
 #
 # This file is self-contained with no dependencies on the ghostty
 # source tree. Copy it into your project and include it directly.
@@ -44,29 +44,19 @@ function(ghostty_zig_compiler)
 
     find_program(_GZC_ZIG zig REQUIRED)
 
-    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
-        set(_cc "${CMAKE_CURRENT_BINARY_DIR}/zig-cc.cmd")
-        set(_cxx "${CMAKE_CURRENT_BINARY_DIR}/zig-cxx.cmd")
-        file(WRITE "${_cc}" "@\"${_GZC_ZIG}\" cc -target ${_GZC_ZIG_TARGET} %*\n")
-        file(WRITE "${_cxx}" "@\"${_GZC_ZIG}\" c++ -target ${_GZC_ZIG_TARGET} %*\n")
-    else()
-        set(_cc "${CMAKE_CURRENT_BINARY_DIR}/zig-cc")
-        set(_cxx "${CMAKE_CURRENT_BINARY_DIR}/zig-c++")
-        file(WRITE "${_cc}" "#!/bin/sh\nexec \"${_GZC_ZIG}\" cc -target ${_GZC_ZIG_TARGET} \"$@\"\n")
-        file(WRITE "${_cxx}" "#!/bin/sh\nexec \"${_GZC_ZIG}\" c++ -target ${_GZC_ZIG_TARGET} \"$@\"\n")
-        file(CHMOD "${_cc}" "${_cxx}"
-            PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
-    endif()
+    set(_cc "${CMAKE_CURRENT_BINARY_DIR}/zig-cc")
+    set(_cxx "${CMAKE_CURRENT_BINARY_DIR}/zig-c++")
+    file(WRITE "${_cc}" "#!/bin/sh\nexec \"${_GZC_ZIG}\" cc -target ${_GZC_ZIG_TARGET} \"$@\"\n")
+    file(WRITE "${_cxx}" "#!/bin/sh\nexec \"${_GZC_ZIG}\" c++ -target ${_GZC_ZIG_TARGET} \"$@\"\n")
+    file(CHMOD "${_cc}" "${_cxx}"
+        PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
 
     set(CMAKE_C_COMPILER "${_cc}" PARENT_SCOPE)
     set(CMAKE_CXX_COMPILER "${_cxx}" PARENT_SCOPE)
     set(CMAKE_C_COMPILER_FORCED TRUE PARENT_SCOPE)
     set(CMAKE_CXX_COMPILER_FORCED TRUE PARENT_SCOPE)
 
-    if(_GZC_ZIG_TARGET MATCHES "windows")
-        set(CMAKE_SYSTEM_NAME Windows PARENT_SCOPE)
-        set(CMAKE_EXECUTABLE_SUFFIX ".exe" PARENT_SCOPE)
-    elseif(_GZC_ZIG_TARGET MATCHES "linux")
+    if(_GZC_ZIG_TARGET MATCHES "linux")
         set(CMAKE_SYSTEM_NAME Linux PARENT_SCOPE)
     elseif(_GZC_ZIG_TARGET MATCHES "darwin|macos")
         set(CMAKE_SYSTEM_NAME Darwin PARENT_SCOPE)

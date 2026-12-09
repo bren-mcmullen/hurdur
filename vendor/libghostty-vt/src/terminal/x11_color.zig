@@ -35,8 +35,6 @@ fn entriesArray() []const Entry {
     var iter = std.mem.splitScalar(u8, data, '\n');
     var i: usize = 0;
     while (iter.next()) |raw_line| {
-        // Trim \r so this works with both LF and CRLF line endings,
-        // since git may convert rgb.txt to CRLF on Windows checkouts.
         const line = if (raw_line.len > 0 and raw_line[raw_line.len - 1] == '\r')
             raw_line[0 .. raw_line.len - 1]
         else

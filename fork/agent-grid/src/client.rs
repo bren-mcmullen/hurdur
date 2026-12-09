@@ -18,9 +18,8 @@ pub struct Client {
 impl Default for Client {
     fn default() -> Self {
         Self {
-            // Windows exposes a named pipe here; the CLI is Herdr's portable transport.
             socket_path: env::var_os("HERDR_SOCKET_PATH")
-                .filter(|s| cfg!(unix) && !s.is_empty())
+                .filter(|s| !s.is_empty())
                 .map(PathBuf::from),
             bin: herdr_bin(),
             timeout: Duration::from_secs(2),
@@ -159,10 +158,6 @@ fn socket_request(path: &Path, method: &str, params: Value, timeout: Duration) -
     }
     Ok(data)
 }
-#[cfg(not(unix))]
-fn socket_request(_: &Path, _: &str, _: Value, _: Duration) -> Result<Vec<u8>> {
-    Err("Herdr socket transport needs Unix; use HERDR_BIN_PATH".into())
-}
 impl Client {
     pub fn call(&self, method: &str, params: Value, cli: &[&str]) -> Result<Value> {
         let raw = if let Some(path) = &self.socket_path {
@@ -211,7 +206,7 @@ impl Client {
         let mut codex = processes.iter().filter_map(|process| {
             let args = process["argv"].as_array()?;
             let name = Path::new(args.first()?.as_str()?).file_name()?.to_str()?;
-            matches!(name, "codex" | "codex.exe").then_some(args.as_slice())
+            (name == "codex").then_some(args.as_slice())
         });
         let [_, command, session] = codex.next()? else {
             return None;

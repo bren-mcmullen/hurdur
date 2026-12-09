@@ -2,14 +2,26 @@
 # Install from a release bundle or a source checkout. Uses a native executable.
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-cd "$root"
 prepare_only=false
 if [ "${1:-}" = "--prepare-only" ]; then prepare_only=true; shift; fi
-version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' herdr-plugin.toml | head -1)
 cargo_bin=${CARGO:-cargo}
 if ! command -v "$cargo_bin" >/dev/null 2>&1 && [ -x "${HOME}/.cargo/bin/cargo" ]; then
     cargo_bin="${HOME}/.cargo/bin/cargo"
 fi
+if [ "${1:-}" = "--hurdur" ]; then
+    if [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != "--bren" ]; }; then
+        echo 'Usage: sh fork/agent-grid/install.sh --hurdur [--bren]' >&2
+        exit 2
+    fi
+    if ! command -v "$cargo_bin" >/dev/null 2>&1 || [ ! -f "$root/Cargo.toml" ]; then
+        echo 'Hurdur setup needs Cargo and the fork source checkout.' >&2
+        exit 1
+    fi
+    CARGO_TARGET_DIR="$root/target" sh "$root/install.sh" --prepare-only
+    exec "$root/bin/herdr-agent-grid" install "$@"
+fi
+cd "$root"
+version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' herdr-plugin.toml | head -1)
 if [ -f Cargo.toml ] && command -v "$cargo_bin" >/dev/null 2>&1; then
     "$cargo_bin" build --release --locked --package herdr-agent-grid --bin herdr-agent-grid
     mkdir -p bin

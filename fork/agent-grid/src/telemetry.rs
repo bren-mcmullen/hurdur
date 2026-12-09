@@ -498,11 +498,8 @@ pub fn screen_call(text: &str) -> String {
 
 pub const CODEX_FOOTER_LINES: usize = 8;
 
-pub fn codex_thread_cost(text: &str) -> Option<f64> {
-    static DOLLARS: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^~\$([0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)\.[0-9]{2}$").unwrap());
-    let line = text
-        .lines()
+fn codex_footer_line(text: &str) -> Option<&str> {
+    text.lines()
         .rev()
         .map(str::trim)
         .filter(|line| !line.is_empty())
@@ -511,18 +508,63 @@ pub fn codex_thread_cost(text: &str) -> Option<f64> {
             (line.starts_with("GPT-") || line.starts_with("gpt-"))
                 && line.split(" · ").any(|field| {
                     (field.starts_with("Context ") && field.contains('%'))
-                        || field.strip_suffix(" used").is_some_and(|value| {
-                            value.starts_with(|ch: char| ch.is_ascii_digit())
-                        })
+                        || field
+                            .strip_suffix(" used")
+                            .is_some_and(|value| value.starts_with(|ch: char| ch.is_ascii_digit()))
                 })
-        })?;
+        })
+}
+
+fn footer_cost(line: &str) -> Option<f64> {
+    static DOLLARS: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^~\$([0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)\.[0-9]{2}$").unwrap());
     line.split(" · ").map(str::trim).find_map(|field| {
-        DOLLARS.is_match(field)
+        DOLLARS
+            .is_match(field)
             .then(|| field[2..].replace(',', "").parse::<f64>().ok())
             .flatten()
             .filter(|amount| amount.is_finite())
     })
 }
+
+pub fn codex_thread_cost(text: &str) -> Option<f64> {
+    footer_cost(codex_footer_line(text)?)
+}
+
+pub(crate) fn apply_codex_footer(metrics: &mut Metrics, text: &str) {
+    metrics.codex_fast = None;
+    let Some(line) = codex_footer_line(text) else {
+        return;
+    };
+    if let Some(cost) = footer_cost(line) {
+        metrics.codex_thread_cost = Some(cost);
+    }
+    let header = line.split_once(" · ").map_or(line, |(header, _)| header);
+    let mut words = header.split_whitespace();
+    let Some(model) = words.next().filter(|model| {
+        model.len() > 4
+            && model
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
+    }) else {
+        return;
+    };
+    metrics.codex_fast = Some(words.clone().last() == Some("fast"));
+    if !metrics.model.is_empty() && !metrics.effort.is_empty() {
+        return;
+    }
+    let effort = words
+        .next()
+        .filter(|effort| {
+            matches!(
+                *effort,
+                "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra"
+            )
+        })
+        .unwrap_or_default();
+    metrics.codex_footer_model = Some((model.to_ascii_lowercase(), effort.into()));
+}
+
 pub fn estimate(
     provider: &str,
     model: &str,
@@ -864,6 +906,79 @@ impl Cursor {
             .into();
             h.event_at = at;
             self.child_hints.insert(id.into(), h);
+        }
+    }
+}
+
+#[cfg(test)]
+mod codex_footer_tests {
+    use super::*;
+
+    #[test]
+    fn live_footer_supplies_model_and_effort_when_the_transcript_has_no_model() {
+        let footer = "GPT-6.2-Sol high fast · ~/work/oncall · oncall · Ready · Approve for me · Context 78% used · 3.1M used · ~$22.08 · Main [default]";
+        let mut metrics = Metrics::default();
+        apply_codex_footer(&mut metrics, "GPT-6.2-Sol high · text from an assistant");
+        assert_eq!(metrics.model_and_effort(), ("", ""));
+        apply_codex_footer(&mut metrics, footer);
+        assert_eq!(metrics.model_and_effort(), ("gpt-6.2-sol", "high"));
+        assert_eq!(metrics.codex_thread_cost, Some(22.08));
+        assert_eq!(metrics.codex_fast, Some(true));
+        metrics.model = "gpt-6.2-astra".into();
+        assert_eq!(metrics.model_and_effort(), ("gpt-6.2-astra", ""));
+        metrics.effort = "medium".into();
+        assert_eq!(metrics.model_and_effort(), ("gpt-6.2-astra", "medium"));
+    }
+
+    #[test]
+    fn codex_card_shows_only_observed_fast_speed_with_transcript_model_and_effort() {
+        use crate::{
+            model::{Agent, State},
+            view::View,
+        };
+
+        let mut state = State {
+            agents: vec![Agent {
+                pane_id: "p1".into(),
+                kind: "codex".into(),
+                ..Agent::default()
+            }],
+            metrics: [(
+                "p1".into(),
+                Metrics {
+                    model: "gpt-6.2-sol".into(),
+                    effort: "high".into(),
+                    ..Metrics::default()
+                },
+            )]
+            .into(),
+            ..State::default()
+        };
+        let mut view = View::new(false);
+        for (footer, speed, label) in [
+            (
+                "GPT-6.2-Sol high fast · Ready · Context 8% used",
+                Some(true),
+                "gpt-6.2-sol@high fast",
+            ),
+            (
+                "GPT-6.2-Sol high · fast-project · Context 8% used",
+                Some(false),
+                "gpt-6.2-sol@high",
+            ),
+            (
+                "GPT-6.2-Sol high fast · Ready · Context 8% used",
+                Some(true),
+                "gpt-6.2-sol@high fast",
+            ),
+            ("A message about fast mode", None, "gpt-6.2-sol@high"),
+        ] {
+            let metrics = state.metrics.get_mut("p1").unwrap();
+            apply_codex_footer(metrics, footer);
+            assert_eq!(metrics.codex_fast, speed);
+            assert!(metrics.codex_footer_model.is_none());
+            let frame = view.draw(&state, 74, 28, 0.0, 0.0);
+            assert!(frame.iter().any(|draw| draw.text == label), "{footer}");
         }
     }
 }

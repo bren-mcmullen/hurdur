@@ -1226,7 +1226,7 @@ impl ClientShellState {
 
     pub(super) fn layout(&self, cols: u16, rows: u16) -> ClientShellLayout {
         self.config.layout(
-            self.config.main_columns(cols, rows),
+            cols,
             rows,
             self.sidebar_collapsed,
             self.focused_tab_count(),

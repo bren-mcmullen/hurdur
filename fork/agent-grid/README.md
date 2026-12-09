@@ -2,9 +2,10 @@
   <img src="docs/media/hero.png" alt="herdr-agent-grid — Your agents. One command center." width="900">
 </p>
 
-This copy is maintained in Hurdur, based on Jeff Arese’s Agent Grid at commit `343fa026a60b62a042ef1476f495a97a58ab52f5`. Build the local plugin with `sh fork/agent-grid/install.sh --prepare-only` from the Hurdur repo root.
+This copy is maintained in Hurdur, based on Jeff Arese’s Agent Grid at commit `343fa026a60b62a042ef1476f495a97a58ab52f5`. From the Hurdur repo root, run `sh fork/agent-grid/install.sh --hurdur` to build the fork Grid and configure its pin and feeds. See the [fork setup guide](../README.md) for credentials and the optional appearance preset.
 
 In Hurdur, press Cmd+G to show or hide the pinned Grid. Set `toggle_key` in `agent-grid.toml` beside Hurdur’s `config.toml` to use a different shortcut.
+Set `side = "left"` in the same file and reattach to move the Grid to the left. Use `side = "right"` for the default placement.
 
 <p align="center">
   <strong>A full-panel command center for the agents running in Herdr.</strong><br>
@@ -199,10 +200,10 @@ or `site`. Omit the pane ID to link the current agent.
 
 ### Hurdur sidebar cards
 
-When Hurdur publishes its sidebar data, the Grid shows the latest three to
-five Artifacts in a card after the agents and the latest MRs in a full-width
-list above the status line. Press End to reach the Artifacts card when the
-Grid spans multiple pages. Click a row to open its link.
+When Hurdur publishes its sidebar data, the Grid shows Artifacts after the
+agents and the latest MRs in a full-width list above the status line. The
+Artifacts card shows as many rows as fit. Press End to reach it when the Grid
+spans multiple pages. Click a row to open its link.
 
 To share the same refresh with the grid, wrap each existing
 `sidebar-sections.toml` command as follows. Keep its refresh interval and
@@ -215,6 +216,19 @@ command = "sh ~/work/hurdur/fork/agent-grid/publish-sidebar.sh artifacts ~/work/
 
 The wrapper forwards the provider output to Hurdur and saves the last valid
 result for the grid. A running Hurdur client supplies the refresh.
+
+To give Shortcut the bottom half of the Artifacts card, add this section to
+`sidebar-sections.toml`. The Hurdur client uses its `SHORTCUT_API_TOKEN`
+environment variable to find in-progress cards assigned to you and put the
+cards you edited most recently first. Each half shows as many rows as fit.
+
+```toml
+[[sections]]
+title = "shortcut"
+command = "sh ~/work/hurdur/fork/agent-grid/publish-sidebar.sh shortcut python3 ~/work/hurdur/fork/sidebar/shortcut.py >/dev/null"
+interval_seconds = 180
+timeout_seconds = 60
+```
 
 ## Fast enough to stay out of your way
 

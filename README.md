@@ -39,6 +39,16 @@ https://github.com/user-attachments/assets/043ec09f-4bdd-41d5-aee0-8fda6b83e267
 
 ---
 
+## Hurdur fork setup
+
+On macOS or Linux, enable the pinned Agent Grid from a checkout of this fork. Use the fork’s `herdr` binary to run it.
+
+```sh
+sh fork/agent-grid/install.sh --hurdur
+```
+
+Start or reattach Hurdur to see the pinned Agent Grid. The command also configures the MR, Artifacts, and Shortcut feeds. MRs use your existing `glab` login, with `gh` for GitHub PRs. Artifacts reads local Claude or Codex transcripts. Shortcut activates when the client has `SHORTCUT_API_TOKEN`. Append `--bren` for the 101-column Grid and sidebar colors. [Prerequisites and configuration](fork/README.md)
+
 ## install
 
 ```bash

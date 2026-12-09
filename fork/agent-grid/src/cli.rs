@@ -120,7 +120,7 @@ pub fn main(args: Vec<String>) -> Result<()> {
         view.follow_focus(&AgentFocus::Unknown, &state.focused_agent);
         view.arrange(&state, width, height);
         if let Some(c) = &client {
-            let mut telemetry = Telemetry::default();
+            let mut telemetry = Telemetry::with_client(c.clone());
             for a in &state.agents {
                 state.metrics.insert(a.pane_id.clone(), telemetry.read(a));
             }
@@ -151,7 +151,7 @@ pub fn main(args: Vec<String>) -> Result<()> {
                         let text = crate::model::clean(&text);
                         if let Some(m) = state.metrics.get_mut(&id) {
                             if codex {
-                                m.codex_thread_cost = crate::telemetry::codex_thread_cost(&text);
+                                crate::telemetry::apply_codex_footer(m, &text);
                             }
                             if preview {
                                 m.last_call = crate::telemetry::screen_call(&text);

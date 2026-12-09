@@ -199,6 +199,28 @@ impl Client {
             .cloned()
             .ok_or("Herdr response is missing the snapshot".into())
     }
+    pub(crate) fn codex_resume_id(&self, id: &str) -> Option<String> {
+        let result = self
+            .call(
+                "pane.process_info",
+                json!({"pane_id": id}),
+                &["pane", "process-info", "--pane", id],
+            )
+            .ok()?;
+        let processes = result["process_info"]["foreground_processes"].as_array()?;
+        let mut codex = processes.iter().filter_map(|process| {
+            let args = process["argv"].as_array()?;
+            let name = Path::new(args.first()?.as_str()?).file_name()?.to_str()?;
+            matches!(name, "codex" | "codex.exe").then_some(args.as_slice())
+        });
+        let [_, command, session] = codex.next()? else {
+            return None;
+        };
+        if command.as_str() != Some("resume") || codex.next().is_some() {
+            return None;
+        }
+        session.as_str().map(str::to_owned)
+    }
     pub fn read(&self, id: &str, lines: usize) -> Result<String> {
         self.call(
             "pane.read",

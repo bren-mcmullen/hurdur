@@ -88,6 +88,10 @@ pub struct Metrics {
     pub estimate_note: String,
     #[serde(skip)]
     pub codex_thread_cost: Option<f64>,
+    #[serde(skip)]
+    pub codex_footer_model: Option<(String, String)>,
+    #[serde(skip)]
+    pub codex_fast: Option<bool>,
     pub model: String,
     pub effort: String,
     pub cost_reason: String,
@@ -98,6 +102,22 @@ pub struct Metrics {
     pub last_message: String,
     pub message_at: Option<f64>,
     pub subagents: Vec<Subagent>,
+}
+
+impl Metrics {
+    pub(crate) fn model_and_effort(&self) -> (&str, &str) {
+        if let Some((model, effort)) = &self.codex_footer_model {
+            if self.model.is_empty() {
+                return (model, effort);
+            }
+            if self.effort.is_empty()
+                && self.model.strip_prefix("openai/").unwrap_or(&self.model) == model
+            {
+                return (&self.model, effort);
+            }
+        }
+        (&self.model, &self.effort)
+    }
 }
 
 #[derive(Clone, Default, PartialEq)]

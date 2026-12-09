@@ -256,7 +256,7 @@
         "x": 2,
         "y": 4,
         "text": "[Hide completed/stale]",
-        "style": "selection:unknown"
+        "style": "brand"
       },
       {
         "x": 26,
@@ -893,7 +893,7 @@
         "x": 2,
         "y": 4,
         "text": "[Hide completed/stale]",
-        "style": "selection:unknown"
+        "style": "brand"
       },
       {
         "x": 26,
@@ -1314,7 +1314,7 @@
         "x": 2,
         "y": 4,
         "text": "[Hide completed/stale]",
-        "style": "selection:unknown"
+        "style": "brand"
       },
       {
         "x": 26,
@@ -3235,7 +3235,7 @@
         "x": 2,
         "y": 4,
         "text": "[Hide completed/stale]",
-        "style": "selection:unknown"
+        "style": "brand"
       },
       {
         "x": 26,
@@ -3872,7 +3872,7 @@
         "x": 2,
         "y": 4,
         "text": "[Hide completed/stale]",
-        "style": "selection:unknown"
+        "style": "brand"
       },
       {
         "x": 26,
@@ -6747,7 +6747,7 @@
         "x": 2,
         "y": 4,
         "text": "[Hide completed/stale]",
-        "style": "selection:unknown"
+        "style": "brand"
       },
       {
         "x": 26,

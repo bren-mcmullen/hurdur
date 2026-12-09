@@ -14,15 +14,22 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const GROUPS: [(&str, &str); 2] = [("Artifacts", "artifacts.jsonl"), ("MRs", "mrs.jsonl")];
-const MAX_CARDS: usize = 5;
+const GROUPS: [(&str, &str); 3] = [
+    ("Artifacts", "artifacts.jsonl"),
+    ("MRs", "mrs.jsonl"),
+    ("Shortcut", "shortcut.jsonl"),
+];
+const MAX_MR_ROWS: usize = 5;
 const MAX_BYTES: u64 = 256 * 1024;
 const MIN_BOX_WIDTH: usize = 20;
 const MIN_PREVIEW_ROWS: usize = 3;
 const MIN_AGENT_HEIGHT: usize = 12;
 
 #[derive(Clone, Default, PartialEq)]
-pub struct Sidebar([Vec<Card>; 2]);
+pub struct Sidebar {
+    cards: [Vec<Card>; GROUPS.len()],
+    shortcut_enabled: bool,
+}
 
 #[derive(Clone, Deserialize, PartialEq)]
 struct Card {
@@ -47,12 +54,21 @@ pub fn cache_dir() -> PathBuf {
 }
 
 impl Sidebar {
-    pub fn reload(&mut self, dir: &Path) -> bool {
+    pub fn reload(&mut self, dir: &Path, shortcut_available: bool) -> bool {
         let mut changed = false;
-        for ((_, filename), cards) in GROUPS.iter().zip(&mut self.0) {
-            if let Some(new) = read_cards(&dir.join(filename))
-                && new != *cards
-            {
+        for (index, ((_, filename), cards)) in GROUPS.iter().zip(&mut self.cards).enumerate() {
+            if index == 2 && !shortcut_available {
+                continue;
+            }
+            let max_rows = if index == 1 { MAX_MR_ROWS } else { usize::MAX };
+            let Some(new) = read_cards(&dir.join(filename), max_rows) else {
+                continue;
+            };
+            if index == 2 && !self.shortcut_enabled {
+                self.shortcut_enabled = true;
+                changed = true;
+            }
+            if new != *cards {
                 *cards = new;
                 changed = true;
             }
@@ -61,14 +77,13 @@ impl Sidebar {
     }
 
     pub fn fits_artifacts(&self, width: usize, height: usize) -> bool {
-        let artifacts = &self.0[0];
-        !artifacts.is_empty()
-            && width >= MIN_BOX_WIDTH
-            && height >= artifacts.len().min(MIN_PREVIEW_ROWS) + 2
+        let [artifacts, _, shortcut] = &self.cards;
+        let rows = artifacts.len().max(shortcut.len());
+        rows > 0 && width >= MIN_BOX_WIDTH && height >= rows.min(MIN_PREVIEW_ROWS) + 2
     }
 
     pub fn layout(&self, width: usize, height: usize) -> Regions {
-        let wanted = self.0[1].len();
+        let wanted = self.cards[1].len();
         let rows = wanted.min(height.saturating_sub(MIN_AGENT_HEIGHT + 2));
         if rows == 0 || rows < wanted.min(MIN_PREVIEW_ROWS) || width < MIN_BOX_WIDTH {
             return Regions {
@@ -90,7 +105,7 @@ impl Sidebar {
     }
 }
 
-fn read_cards(path: &Path) -> Option<Vec<Card>> {
+fn read_cards(path: &Path, max_rows: usize) -> Option<Vec<Card>> {
     let file = File::open(path).ok()?;
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1).read_to_end(&mut bytes).ok()?;
@@ -102,7 +117,7 @@ fn read_cards(path: &Path) -> Option<Vec<Card>> {
         .lines()
         .filter_map(|line| serde_json::from_str::<Card>(line).ok())
         .filter(|card| !card.lines.is_empty())
-        .take(MAX_CARDS)
+        .take(max_rows)
         .collect::<Vec<_>>();
     (!cards.is_empty() || text.trim().is_empty()).then_some(cards)
 }
@@ -127,14 +142,14 @@ impl CardView {
         frame: &mut Vec<Draw>,
     ) {
         self.cards.clear();
-        for (index, (region, cards)) in [artifacts, regions.mrs]
-            .into_iter()
-            .zip(&sidebar.0)
-            .enumerate()
-        {
+        for (index, region) in [artifacts, regions.mrs].into_iter().enumerate() {
             let Some(area) = region else {
                 continue;
             };
+            let cards = &sidebar.cards[index];
+            let shortcut = &sidebar.cards[2];
+            let rows = area.height - 2;
+            let split = index == 0 && sidebar.shortcut_enabled && rows >= 3;
             let border_style = if index == 0 && artifacts_selected {
                 "accent"
             } else {
@@ -149,31 +164,63 @@ impl CardView {
                 format!("╰{border}╯"),
                 border_style,
             );
+            let title = if index == 0 && cards.is_empty() && !split {
+                2
+            } else {
+                index
+            };
             put(
                 frame,
                 area.x + 2,
                 area.y,
-                format!(" {} ", GROUPS[index].0),
+                format!(" {} ", GROUPS[title].0),
                 "brand",
             );
-            let mut entries = cards.iter();
             for row in area.y + 1..area.y + area.height - 1 {
                 put(frame, area.x, row, "│", border_style);
                 put(frame, area.x + area.width - 1, row, "│", border_style);
-                if let Some(card) = entries.next() {
-                    draw_row(frame, area.x + 1, row, area.width - 2, card);
-                    if let Some(url) = card.url.as_deref().filter(|url| valid_url(url)) {
-                        self.cards.push((
-                            Rect {
-                                x: area.x + 1,
-                                y: row,
-                                width: area.width - 2,
-                                height: 1,
-                            },
-                            url.to_owned(),
-                        ));
-                    }
-                }
+            }
+            if split {
+                let entries = rows - 1;
+                let artifact_rows = entries.div_ceil(2);
+                let divider = area.y + 1 + artifact_rows;
+                self.draw_entries(
+                    frame,
+                    area,
+                    area.y + 1,
+                    &cards[..cards.len().min(artifact_rows)],
+                );
+                put(frame, area.x, divider, format!("├{border}┤"), border_style);
+                put(frame, area.x + 2, divider, " Shortcut ", "brand");
+                self.draw_entries(
+                    frame,
+                    area,
+                    divider + 1,
+                    &shortcut[..shortcut.len().min(entries - artifact_rows)],
+                );
+            } else {
+                let cards = if title == 2 { shortcut } else { cards };
+                self.draw_entries(frame, area, area.y + 1, &cards[..cards.len().min(rows)]);
+            }
+        }
+    }
+
+    fn draw_entries(&mut self, frame: &mut Vec<Draw>, area: Rect, top: usize, entries: &[Card]) {
+        let x = area.x + 1;
+        let width = area.width - 2;
+        for (offset, card) in entries.iter().enumerate() {
+            let y = top + offset;
+            draw_row(frame, x, y, width, card);
+            if let Some(url) = card.url.as_deref().filter(|url| valid_url(url)) {
+                self.cards.push((
+                    Rect {
+                        x,
+                        y,
+                        width,
+                        height: 1,
+                    },
+                    url.to_owned(),
+                ));
             }
         }
     }
@@ -296,7 +343,10 @@ mod tests {
     #[test]
     fn artifact_card_and_full_width_mr_list_keep_the_latest_rows() {
         let long_title = "MR 1 · Show the full title when the grid is wide enough";
-        let sidebar = Sidebar(GROUPS.map(|(group, _)| {
+        let cards = GROUPS.map(|(group, _)| {
+            if group == "Shortcut" {
+                return Vec::new();
+            }
             (1..=5)
                 .map(|number| Card {
                     url: Some(format!("https://example.test/{group}/{number}")),
@@ -311,7 +361,11 @@ mod tests {
                     }]],
                 })
                 .collect()
-        }));
+        });
+        let sidebar = Sidebar {
+            cards,
+            ..Sidebar::default()
+        };
         let mut view = CardView::default();
         for height in 17..=19 {
             let regions = sidebar.layout(61, height);
@@ -351,23 +405,125 @@ mod tests {
     }
 
     #[test]
+    fn artifacts_and_shortcut_share_one_card_with_clickable_status_rows() {
+        let parse = |json| serde_json::from_str::<Card>(json).unwrap();
+        let artifact =
+            parse(r#"{"url":"https://example.test/artifact","lines":[[{"text":"Artifact"}]]}"#);
+        let shortcut = parse(
+            r#"{"url":"https://app.shortcut.com/testing/story/1","lines":[[{"text":"Story"}],[{"text":"In Progress","color":"peach"}]]}"#,
+        );
+        let mut sidebar = Sidebar {
+            cards: [vec![artifact], Vec::new(), vec![shortcut; 5]],
+            shortcut_enabled: true,
+        };
+        let mut view = CardView::default();
+        let mut frame = Vec::new();
+        let card = Rect {
+            x: 0,
+            y: 0,
+            width: 36,
+            height: 9,
+        };
+        view.draw(
+            &sidebar,
+            &sidebar.layout(36, 15),
+            Some(card),
+            true,
+            &mut frame,
+        );
+        assert_eq!(view.link_at(1, 1), Some("https://example.test/artifact"));
+        assert_eq!(view.link_at(1, 3), None);
+        assert_eq!(view.link_at(1, 4), None);
+        assert_eq!(
+            view.link_at(34, 5),
+            Some("https://app.shortcut.com/testing/story/1")
+        );
+        assert!(
+            frame
+                .iter()
+                .any(|draw| draw.y == 4 && draw.text == " Shortcut ")
+        );
+        assert!(frame.iter().any(|draw| draw.y == 5
+            && draw.text == "In Progress"
+            && draw.style == "sidebar:peach"));
+        sidebar.cards[2].clear();
+        frame.clear();
+        view.draw(
+            &sidebar,
+            &sidebar.layout(36, 15),
+            Some(card),
+            true,
+            &mut frame,
+        );
+        assert!(
+            frame
+                .iter()
+                .any(|draw| draw.y == 4 && draw.text == " Shortcut ")
+        );
+        assert_eq!(view.link_at(34, 5), None);
+    }
+
+    #[test]
+    fn the_split_card_shows_more_rows_when_it_grows() {
+        let dir = tempfile::tempdir().unwrap();
+        for (group, filename) in GROUPS {
+            let rows: String = (1..=8)
+                .map(|number| {
+                    format!(
+                        "{{\"url\":\"https://example.test/{group}/{number}\",\"lines\":[[{{\"text\":\"Item {number}\"}}]]}}\n"
+                    )
+                })
+                .collect();
+            std::fs::write(dir.path().join(filename), rows).unwrap();
+        }
+        let mut sidebar = Sidebar::default();
+        assert!(sidebar.reload(dir.path(), true));
+        assert_eq!(sidebar.cards[1].len(), 5);
+
+        let mut view = CardView::default();
+        for rows in 4..=8 {
+            let area = Rect {
+                x: 0,
+                y: 0,
+                width: 36,
+                height: rows * 2 + 3,
+            };
+            view.draw(
+                &sidebar,
+                &sidebar.layout(36, 15),
+                Some(area),
+                false,
+                &mut Vec::new(),
+            );
+            assert_eq!(view.cards.len(), rows * 2);
+            assert_eq!(
+                view.link_at(1, rows),
+                Some(format!("https://example.test/Artifacts/{rows}").as_str())
+            );
+            assert_eq!(view.link_at(1, rows + 1), None);
+            assert_eq!(
+                view.link_at(1, rows * 2 + 1),
+                Some(format!("https://example.test/Shortcut/{rows}").as_str())
+            );
+        }
+    }
+
+    #[test]
     fn artifacts_take_the_last_agent_card_slot_and_are_reachable_on_the_next_page() {
         use crate::{
             model::{Agent, State},
             view::View,
         };
 
-        let sidebar = Sidebar([
-            vec![Card {
-                url: None,
-                lines: vec![vec![Span {
-                    text: "Artifact".into(),
-                    color: None,
-                    bold: false,
-                }]],
-            }],
-            Vec::new(),
-        ]);
+        let mut sidebar = Sidebar::default();
+        sidebar.cards[0].push(Card {
+            url: None,
+            lines: vec![vec![Span {
+                text: "Artifact".into(),
+                color: None,
+                bold: false,
+            }]],
+        });
         let state = State {
             agents: (1..=2)
                 .map(|number| Agent {
@@ -418,12 +574,18 @@ mod tests {
             r#"{"url":"https://example.test/1","lines":[[{"text":"MR 1"}]]}"#,
         )
         .unwrap();
-        assert!(data.reload(dir.path()));
+        assert!(data.reload(dir.path(), true));
         std::fs::write(&path, "invalid").unwrap();
-        assert!(!data.reload(dir.path()));
-        assert_eq!(data.0[1].len(), 1);
+        assert!(!data.reload(dir.path(), true));
+        assert_eq!(data.cards[1].len(), 1);
         std::fs::write(&path, "\n").unwrap();
-        assert!(data.reload(dir.path()));
-        assert!(data.0[1].is_empty());
+        assert!(data.reload(dir.path(), true));
+        assert!(data.cards[1].is_empty());
+        std::fs::write(dir.path().join("shortcut.jsonl"), "").unwrap();
+        assert!(data.reload(dir.path(), true));
+        assert!(data.shortcut_enabled);
+        let mut without_token = Sidebar::default();
+        without_token.reload(dir.path(), false);
+        assert!(!without_token.shortcut_enabled);
     }
 }

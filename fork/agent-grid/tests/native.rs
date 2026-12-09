@@ -6,7 +6,7 @@ use herdr_agent_grid::{
     install::write_config,
     model::*,
     telemetry::{Cursor, rates},
-    view::View,
+    view::{Draw, View},
 };
 use serde_json::json;
 use std::{fs, io::Write};
@@ -297,7 +297,27 @@ fn completed_filter_hides_parents_and_child_rows_without_changing_totals() {
         },
     ];
     let mut view = View::new(false);
+    let styles = herdr_agent_grid::app::styles();
+    let check_button = |frame: &[Draw], label: &str| {
+        let draw = frame.iter().find(|draw| draw.text == label).unwrap();
+        assert_eq!((draw.x, draw.y), (2, 4));
+        let style = styles[&draw.style];
+        assert!(matches!(
+            style.fg,
+            Some(
+                ratatui::style::Color::Rgb(179, 157, 255)
+                    | ratatui::style::Color::Rgb(103, 66, 174)
+            )
+        ));
+        assert_eq!(style.bg, None);
+        assert!(
+            !style
+                .add_modifier
+                .contains(ratatui::style::Modifier::REVERSED)
+        );
+    };
     let frame = view.draw(&state, 140, 38, 0.0, 0.0);
+    check_button(&frame, "[Hide completed/stale]");
     let overview = frame
         .iter()
         .find(|c| c.y == 2 && c.text.contains("API cost"))
@@ -306,7 +326,8 @@ fn completed_filter_hides_parents_and_child_rows_without_changing_totals() {
         .clone();
     let button = view.completed_button.unwrap();
     assert!(view.click_controls(button.x, button.y));
-    view.draw(&state, 140, 38, 0.0, 0.0);
+    let frame = view.draw(&state, 140, 38, 0.0, 0.0);
+    check_button(&frame, "[Show completed/stale]");
     assert_eq!(view.items, vec![0, 1, 5, 6]);
     view.selected = "p6".into();
     view.zoom = true;
@@ -331,7 +352,8 @@ fn completed_filter_hides_parents_and_child_rows_without_changing_totals() {
         &state,
         KeyEvent::new(KeyCode::Char('d'), KeyModifiers::NONE),
     );
-    view.arrange(&state, 140, 38);
+    let frame = view.draw(&state, 140, 38, 0.0, 0.0);
+    check_button(&frame, "[Hide completed/stale]");
     assert_eq!(view.items, vec![2]);
     assert_eq!(view.selected, "p2");
 }

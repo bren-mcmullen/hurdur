@@ -3,7 +3,7 @@ use crate::{
     model::{State, agents_from, clean, focused_agent_from, now},
     sessions::Telemetry,
     sidebar::{self, Sidebar},
-    telemetry::{CODEX_FOOTER_LINES, codex_thread_cost, screen_call},
+    telemetry::{CODEX_FOOTER_LINES, apply_codex_footer, screen_call},
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -30,9 +30,11 @@ impl Refresher {
         let shared = Arc::new((Mutex::new(Shared::default()), Condvar::new()));
         let worker = shared.clone();
         thread::spawn(move || {
-            let mut telemetry = Telemetry::default();
+            let mut telemetry = Telemetry::with_client(client.clone());
             let cache = sidebar::cache_dir();
             let mut sidebar = Sidebar::default();
+            let shortcut_available =
+                std::env::var_os("SHORTCUT_API_TOKEN").is_some_and(|value| !value.is_empty());
             loop {
                 {
                     let mut g = worker.0.lock().unwrap();
@@ -41,7 +43,7 @@ impl Refresher {
                     }
                     g.wake = false;
                 }
-                let sidebar_changed = sidebar.reload(&cache);
+                let sidebar_changed = sidebar.reload(&cache, shortcut_available);
                 match client.snapshot() {
                     Ok(snapshot) => {
                         let agents = agents_from(&snapshot);
@@ -80,15 +82,16 @@ impl Refresher {
                             let mut m = telemetry.read(agent);
                             let mut g = worker.0.lock().unwrap();
                             let state = Arc::make_mut(&mut g.state);
-                            m.codex_thread_cost = state
+                            let previous = state
                                 .metrics
                                 .get(&agent.pane_id)
-                                .and_then(|old| old.codex_thread_cost);
+                                .filter(|old| old.session_key == m.session_key);
+                            m.codex_thread_cost = previous.and_then(|old| old.codex_thread_cost);
+                            m.codex_footer_model =
+                                previous.and_then(|old| old.codex_footer_model.clone());
+                            m.codex_fast = previous.and_then(|old| old.codex_fast);
                             if m.last_call.is_empty()
-                                && let Some(old) = state
-                                    .metrics
-                                    .get(&agent.pane_id)
-                                    .filter(|m| m.call_source == "screen")
+                                && let Some(old) = previous.filter(|m| m.call_source == "screen")
                             {
                                 m.last_call = old.last_call.clone();
                                 m.call_at = old.call_at;
@@ -153,10 +156,8 @@ impl Refresher {
                                                 let text = clean(&text);
                                                 state.errors.remove(&id);
                                                 if let Some(m) = state.metrics.get_mut(&id) {
-                                                    if codex
-                                                        && let Some(cost) = codex_thread_cost(&text)
-                                                    {
-                                                        m.codex_thread_cost = Some(cost);
+                                                    if codex {
+                                                        apply_codex_footer(m, &text);
                                                     }
                                                     if preview {
                                                         let name = screen_call(&text);
@@ -174,6 +175,10 @@ impl Refresher {
                                                 }
                                             }
                                             Err(e) => {
+                                                if codex && let Some(m) = state.metrics.get_mut(&id)
+                                                {
+                                                    m.codex_fast = None;
+                                                }
                                                 state.errors.insert(id, e);
                                             }
                                         }
@@ -189,6 +194,9 @@ impl Refresher {
                         let mut g = worker.0.lock().unwrap();
                         let s = Arc::make_mut(&mut g.state);
                         s.error = e;
+                        for metrics in s.metrics.values_mut() {
+                            metrics.codex_fast = None;
+                        }
                         if sidebar_changed {
                             s.sidebar = Arc::new(sidebar.clone());
                         }

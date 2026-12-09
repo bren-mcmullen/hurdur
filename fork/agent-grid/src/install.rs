@@ -7,6 +7,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use toml_edit::{DocumentMut, Item, value};
+mod hurdur;
 const ACTION: &str = "herdr-agent-grid.open";
 const LEGACY: &str = "herdr-grid.open";
 const KEYS: [&str; 3] = ["cmd+g", "prefix+a", "ctrl+alt+g"];
@@ -94,6 +95,9 @@ fn invoke(args: &[&str], config: &Path) -> Result<()> {
     }
 }
 pub fn run(args: &[String]) -> Result<()> {
+    if args.first().is_some_and(|arg| arg == "--hurdur") {
+        return hurdur::configure(&args[1..]);
+    }
     let mut config = crate::platform::herdr_config();
     let mut open = false;
     let mut it = args.iter();

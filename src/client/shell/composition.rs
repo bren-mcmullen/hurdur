@@ -22,6 +22,7 @@ fn restore_mode_bar(
 impl ClientShellState {
     fn compose_unavailable(&mut self, cols: u16, rows: u16) -> FrameData {
         let layout = self.layout(cols, rows);
+        let content = self.config.main_area(cols, rows);
         let mut buffer = Buffer::empty(Rect::new(0, 0, cols, rows));
         buffer.set_style(
             buffer.area,
@@ -33,7 +34,7 @@ impl ClientShellState {
         let sidebar = if layout.sidebar.width > 0 {
             layout.sidebar
         } else {
-            Rect::new(0, 1, cols, rows.saturating_sub(2))
+            Rect::new(content.x, 1, content.width, rows.saturating_sub(2))
         };
         let valid_navigation_target = self.mode == ClientShellMode::Navigate
             && self
@@ -123,7 +124,7 @@ impl ClientShellState {
         let message_area = if sidebar_toggle_in_tabs || layout.sidebar.width > 0 {
             layout.pane_surface
         } else {
-            Rect::new(0, 0, cols, 1)
+            Rect::new(content.x, 0, content.width, 1)
         };
         if local_snapshot.is_none() || self.endpoint_error.is_some() {
             render::put_text(
@@ -141,7 +142,7 @@ impl ClientShellState {
             if sidebar_toggle_in_tabs {
                 layout.pane_surface
             } else {
-                Rect::new(0, 0, cols, rows)
+                content
             },
             self.mode,
             None,

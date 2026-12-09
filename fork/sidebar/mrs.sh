@@ -204,6 +204,29 @@ candidates=$(jq -nc --argjson open "$open" --argjson merged "$merged" --argjson 
        })]
   | sort_by(.updated_at | rtrimstr("Z")) | reverse | .[]')
 
+owners='{}'
+if snapshot=$("${HERDR_BIN_PATH:-herdr}" api snapshot 2>/dev/null); then
+  owners=$(jq -c '
+    def link($kind):
+      .["grid_\($kind)_0"] as $first
+      | .["grid_\($kind)_1"] as $second
+      | select($first != null)
+      | $first + ($second // "") + (if $second == null then "" else .["grid_\($kind)_2"] // "" end);
+    .result.snapshot as $session
+    | (reduce $session.tabs[]? as $tab ({workspace: {}, tab: {}};
+        .workspace[$tab.workspace_id] += 1
+        | .tab[$tab.tab_id] = .workspace[$tab.workspace_id]) | .tab) as $positions
+    | [$session.agents[]? as $agent
+        | ("mr", "pr") as $kind
+        | ($agent.tokens | link($kind)) as $url
+        | select($url != "" and $agent.pane_id != null)
+        | {url: $url, pane: $agent.pane_id, number: $positions[$agent.tab_id]}]
+    | group_by(.url)
+    | map(unique_by(.pane) | select(length == 1 and .[0].number != null)
+        | {key: .[0].url, value: .[0].number})
+    | from_entries' <<<"$snapshot") || owners='{}'
+fi
+
 shown=0
 checked=0
 while IFS= read -r mr; do
@@ -224,10 +247,11 @@ while IFS= read -r mr; do
   fi
   [ -n "$status" ] || continue
   IFS=$'\t' read -r color icon text <<<"$status"
-  jq -nc --argjson mr "$mr" --arg color "$color" --arg status "  $icon $text" '{
+  jq -nc --argjson mr "$mr" --argjson owners "$owners" --arg color "$color" --arg status "  $icon $text" '
+    ($owners[$mr.url] | if . == null then "" else "\(.) " end) as $prefix | {
     url: $mr.url,
     lines: [
-      [{text: " \($mr.project) \($mr.ref) ", color: "dim"}, {text: $mr.title, color: "text"}],
+      [{text: " \($prefix)\($mr.project) \($mr.ref) ", color: "dim"}, {text: $mr.title, color: "text"}],
       [{text: $status, color: $color}]
     ]
   }'

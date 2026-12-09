@@ -1,0 +1,8 @@
+[theme.custom]
+sidebar_bg = "#2a2139"
+
+[ui.sidebar.agents]
+rows = [
+  ["state_icon", { token = "$tab_position", fg = "#89b4fa", bold = true }, "machine", { token = "tab", bold = true, fg = "#cdd6f4" }],
+  [{ token = "workspace", bold = false, fg = "#bac2de" }, { token = "agent", dim = false, fg = "#bac2de" }],
+]

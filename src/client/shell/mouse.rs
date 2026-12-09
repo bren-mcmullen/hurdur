@@ -11,7 +11,13 @@ impl ClientShellState {
             self.config.sidebar_max_width,
         )
         .unwrap_or((18, 36));
-        let width = column.saturating_add(1).clamp(min, max);
+        let sidebar_x = self
+            .last_composed_size
+            .map_or(0, |(cols, rows)| self.config.main_area(cols, rows).x);
+        let width = column
+            .saturating_sub(sidebar_x)
+            .saturating_add(1)
+            .clamp(min, max);
         if self.sidebar_width != width {
             self.sidebar_width = width;
             self.sidebar_width_manual = true;

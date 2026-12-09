@@ -26,10 +26,20 @@ pub(super) struct GridConfig {
     command: PathBuf,
     #[serde(default = "default_width")]
     width: u16,
+    #[serde(default)]
+    side: GridSide,
     #[serde(default = "default_toggle_key", deserialize_with = "parse_toggle_key")]
     toggle_key: crate::config::ActionKeybinds,
     #[serde(skip)]
     hidden: bool,
+}
+
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum GridSide {
+    Left,
+    #[default]
+    Right,
 }
 
 fn default_width() -> u16 {
@@ -89,12 +99,29 @@ impl ClientShellConfig {
             .unwrap_or(config.width)
             .max(MIN_GRID_WIDTH)
             .min(self.max_grid_width(cols));
-        (width >= MIN_GRID_WIDTH && rows >= MIN_GRID_HEIGHT)
-            .then(|| Rect::new(cols - width, 0, width, rows))
+        (width >= MIN_GRID_WIDTH && rows >= MIN_GRID_HEIGHT).then(|| {
+            let x = match config.side {
+                GridSide::Left => 0,
+                GridSide::Right => cols - width,
+            };
+            Rect::new(x, 0, width, rows)
+        })
     }
 
-    pub(super) fn main_columns(&self, cols: u16, rows: u16) -> u16 {
-        self.grid_area(cols, rows).map_or(cols, |area| area.x - 1)
+    pub(super) fn main_area(&self, cols: u16, rows: u16) -> Rect {
+        let Some(grid) = self.grid_area(cols, rows) else {
+            return Rect::new(0, 0, cols, rows);
+        };
+        let x = if grid.x == 0 { grid.right() + 1 } else { 0 };
+        Rect::new(x, 0, cols - grid.width - 1, rows)
+    }
+}
+
+fn grid_divider(area: Rect) -> u16 {
+    if area.x == 0 {
+        area.right()
+    } else {
+        area.x - 1
     }
 }
 
@@ -213,8 +240,9 @@ impl PinnedGrid {
         } else {
             palette.surface_dim
         };
+        let divider_x = grid_divider(area);
         for row in 0..area.height {
-            buffer[(area.x - 1, row)].set_symbol("│").set_fg(divider);
+            buffer[(divider_x, row)].set_symbol("│").set_fg(divider);
         }
         if let Some(process) = &mut grid.process {
             process.render(buffer, area);
@@ -389,7 +417,7 @@ impl ClientShellState {
         match (mouse.kind, self.fork_grid.drag_start_width) {
             (MouseEventKind::Down(MouseButton::Left), None)
                 if self.config.mouse_capture
-                    && mouse.column == area.x - 1
+                    && mouse.column == grid_divider(area)
                     && mouse.row < area.height =>
             {
                 self.fork_grid.drag_start_width = Some(area.width);
@@ -399,9 +427,12 @@ impl ClientShellState {
                 MouseEventKind::Drag(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left),
                 Some(start),
             ) => {
-                let width = cols
-                    .saturating_sub(mouse.column.saturating_add(1))
-                    .clamp(MIN_GRID_WIDTH, self.config.max_grid_width(cols));
+                let width = if area.x == 0 {
+                    mouse.column
+                } else {
+                    cols.saturating_sub(mouse.column.saturating_add(1))
+                }
+                .clamp(MIN_GRID_WIDTH, self.config.max_grid_width(cols));
                 if width != area.width {
                     self.config.preferences.fork_grid_width = Some(width);
                     self.invalidate_pane_surface();
@@ -473,6 +504,7 @@ mod tests {
         config.fork_grid = Some(GridConfig {
             command: PathBuf::new(),
             width: 52,
+            side: GridSide::Right,
             toggle_key: default_toggle_key(),
             hidden: false,
         });
@@ -495,11 +527,49 @@ mod tests {
     #[test]
     fn fork_grid_yields_its_columns_in_a_small_window() {
         let config = configured_shell();
-        assert_eq!(config.main_columns(80, 25), 80);
-        assert_eq!(config.main_columns(150, 9), 150);
+        assert_eq!(config.main_area(80, 25).width, 80);
+        assert_eq!(config.main_area(150, 9).width, 150);
         let grid = config.grid_area(105, 25).expect("narrow grid");
         assert!((MIN_GRID_WIDTH..default_width()).contains(&grid.width));
-        assert!(config.main_columns(105, 25) >= MIN_MAIN_WIDTH);
+        assert!(config.main_area(105, 25).width >= MIN_MAIN_WIDTH);
+    }
+
+    #[test]
+    fn fork_grid_on_the_left_offsets_chrome_and_resizes_toward_the_panes() {
+        let mut config = configured_shell();
+        config.fork_grid = Some(
+            toml::from_str("command = '/agent-grid'\nside = 'left'").expect("left grid config"),
+        );
+        let initial = config.initial_surface_size(150, 40);
+        let mut state = ClientShellState::new(config);
+        state.last_composed_size = Some((150, 40));
+        let layout = state.layout(150, 40);
+        assert_eq!(
+            state.config.grid_area(150, 40),
+            Some(Rect::new(0, 0, 52, 40))
+        );
+        assert_eq!(layout.sidebar.x, 53);
+        assert_eq!(layout.tab_bar.x, layout.sidebar.right());
+        assert_eq!(layout.pane_surface.x, layout.tab_bar.x);
+        assert_eq!(layout.pane_surface.right(), 150);
+        assert_eq!(initial, state.surface_size(150, 40));
+
+        for (kind, column) in [
+            (MouseEventKind::Down(MouseButton::Left), 52),
+            (MouseEventKind::Drag(MouseButton::Left), 64),
+            (MouseEventKind::Up(MouseButton::Left), 64),
+        ] {
+            let outcome = state.handle_raw_events(vec![RawInputEvent::Mouse(MouseEvent {
+                kind,
+                column,
+                row: 3,
+                modifiers: crossterm::event::KeyModifiers::empty(),
+            })]);
+            assert!(outcome.repaint);
+        }
+        assert_eq!(state.layout(150, 40).sidebar.x, 65);
+        assert_eq!(state.surface_size(150, 40).cols, initial.cols - 12);
+        assert_eq!(state.config.preferences.fork_grid_width, Some(64));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Exact provider links only; all discovery and I/O happen off the UI thread.
 use crate::{
+    client::Client,
     model::{Agent, Metrics, Subagent, now},
     platform::{FileStamp, stamp},
     telemetry::{ChildHint, Cursor, MAX_READ, first, label, rates},
@@ -109,13 +110,28 @@ pub fn read_object(path: &Path, limit: u64, first_line: bool) -> Value {
 }
 #[derive(Default)]
 pub struct Telemetry {
+    client: Option<Client>,
+    resume_checks: HashMap<String, ResumeCheck>,
     roots: Option<HashMap<String, Vec<PathBuf>>>,
     cursors: HashMap<String, (PathBuf, Cursor)>,
     misses: HashMap<String, Instant>,
     observed: HashMap<String, (String, u64, f64, f64)>,
     children: Children,
 }
+
+struct ResumeCheck {
+    id: Option<String>,
+    retry_at: Instant,
+}
+
 impl Telemetry {
+    pub(crate) fn with_client(client: Client) -> Self {
+        Self {
+            client: Some(client),
+            ..Self::default()
+        }
+    }
+
     /// Restrict discovery to explicit stores, without changing process environment.
     pub fn with_roots(stores: HashMap<String, Vec<PathBuf>>) -> Self {
         let stores: HashMap<_, Vec<_>> = stores
@@ -179,6 +195,7 @@ impl Telemetry {
         let live: HashSet<_> = agents.iter().map(Agent::identity).collect();
         self.cursors.retain(|k, _| live.contains(k));
         self.misses.retain(|k, _| live.contains(k));
+        self.resume_checks.retain(|k, _| live.contains(k));
         self.observed.retain(|k, _| live.contains(k));
         self.children.groups.retain(|k, _| live.contains(k));
         let used: HashSet<_> = self
@@ -191,6 +208,34 @@ impl Telemetry {
     }
     pub fn read(&mut self, a: &Agent) -> Metrics {
         let key = a.identity();
+        if a.provider() == "codex"
+            && a.session_ref.is_empty()
+            && let Some(client) = &self.client
+            && self
+                .resume_checks
+                .get(&key)
+                .is_none_or(|check| Instant::now() >= check.retry_at)
+        {
+            let id = client.codex_resume_id(&a.pane_id);
+            if self
+                .resume_checks
+                .get(&key)
+                .and_then(|check| check.id.as_ref())
+                != id.as_ref()
+            {
+                self.cursors.remove(&key);
+                self.misses.remove(&key);
+                self.observed.remove(&key);
+                self.children.groups.remove(&key);
+            }
+            self.resume_checks.insert(
+                key.clone(),
+                ResumeCheck {
+                    id,
+                    retry_at: Instant::now() + Duration::from_secs(15),
+                },
+            );
+        }
         let time = now();
         let obs =
             self.observed
@@ -205,7 +250,19 @@ impl Telemetry {
         if !self.cursors.contains_key(&key)
             && self.misses.get(&key).is_none_or(|t| Instant::now() >= *t)
         {
-            if let Some(p) = self.find(a) {
+            let path = if let Some(id) = self
+                .resume_checks
+                .get(&key)
+                .and_then(|check| check.id.as_ref())
+            {
+                let mut resumed = a.clone();
+                resumed.session_kind = "id".into();
+                resumed.session_ref = id.clone();
+                self.find(&resumed)
+            } else {
+                self.find(a)
+            };
+            if let Some(p) = path {
                 self.cursors.insert(key.clone(), (p, Cursor::default()));
             } else {
                 self.misses
@@ -655,5 +712,66 @@ impl Children {
                 .then_with(|| a.id.cmp(&b.id))
         });
         result
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::{io::Write, os::unix::net::UnixListener};
+
+    #[test]
+    fn codex_resume_fills_missing_session_link_and_drops_it_when_ambiguous() {
+        let temp = tempfile::tempdir().unwrap();
+        let socket = temp.path().join("herdr.sock");
+        let listener = UnixListener::bind(&socket).unwrap();
+        let id = "11111111-1111-1111-1111-111111111111";
+        let header = json!({"type":"session_meta","payload":{"id":id}});
+        let turn = json!({"type":"turn_context","payload":{"model":"gpt-6.1-sol","effort":"high"}});
+        fs::write(
+            temp.path().join(format!("rollout-{id}.jsonl")),
+            format!("{header}\n{turn}\n"),
+        )
+        .unwrap();
+        let server = std::thread::spawn(move || {
+            let resume = json!({"argv":["codex", "resume", id]});
+            for foreground in [
+                vec![resume.clone()],
+                vec![resume, json!({"argv":["codex"]})],
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut line = String::new();
+                BufReader::new(&stream).read_line(&mut line).unwrap();
+                let request: Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(request["method"], "pane.process_info");
+                assert_eq!(request["params"]["pane_id"], "p1");
+                let reply = json!({"result":{"process_info":{"foreground_processes":foreground}}});
+                writeln!(stream, "{reply}").unwrap();
+            }
+        });
+
+        let mut telemetry = Telemetry::with_roots(HashMap::from([(
+            "codex".into(),
+            vec![temp.path().to_path_buf()],
+        )]));
+        telemetry.client = Some(Client {
+            socket_path: Some(socket),
+            ..Client::default()
+        });
+        let agent = Agent {
+            pane_id: "p1".into(),
+            kind: "codex".into(),
+            ..Agent::default()
+        };
+        assert_eq!(telemetry.read(&agent).model, "gpt-6.1-sol");
+        assert_eq!(telemetry.read(&agent).effort, "high");
+        telemetry
+            .resume_checks
+            .get_mut(&agent.identity())
+            .unwrap()
+            .retry_at = Instant::now();
+        assert!(telemetry.read(&agent).model.is_empty());
+        server.join().unwrap();
     }
 }

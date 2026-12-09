@@ -812,7 +812,7 @@ impl View {
                 "[Hide completed/stale]"
             };
             if width >= label.len() + 4 {
-                p.put(2, 4, label, "selection:unknown", label.len());
+                p.put(2, 4, label, "brand", label.len());
                 self.completed_button = Some(Rect {
                     x: 2,
                     y: 4,
@@ -881,6 +881,12 @@ impl View {
             }
             let selected = a.pane_id == self.selected;
             let m = state.metrics.get(&a.pane_id).unwrap_or(&empty);
+            let (model, effort) = m.model_and_effort();
+            let speed = if m.codex_fast == Some(true) {
+                " fast"
+            } else {
+                ""
+            };
             let shown_children: std::borrow::Cow<'_, [Subagent]> = if self.hide_completed {
                 std::borrow::Cow::Owned(
                     m.subagents
@@ -960,10 +966,12 @@ impl View {
                 format!("harness:{harness}"),
                 1,
             );
+            let mut model_label = model_effort(model, effort);
+            model_label.push_str(speed);
             p.put(
                 x + 4,
                 y + 1,
-                model_effort(&m.model, &m.effort),
+                model_label,
                 if settled { "settled" } else { "title" },
                 w - 6,
             );
@@ -1318,13 +1326,13 @@ impl View {
                             "Cost coverage    Partial usage/model history · lower bound".into()
                         } else {
                             format!(
-                                "Model / effort   {}@{}",
-                                if m.model.is_empty() {
+                                "Model / effort   {}@{}{speed}",
+                                if model.is_empty() {
                                     "Not reported"
                                 } else {
-                                    &m.model
+                                    model
                                 },
-                                if m.effort.is_empty() { "?" } else { &m.effort }
+                                if effort.is_empty() { "?" } else { effort }
                             )
                         },
                         "muted",
@@ -1401,13 +1409,13 @@ impl View {
                     r,
                     16,
                     format!(
-                        "Model / effort   {}@{}",
-                        if m.model.is_empty() {
+                        "Model / effort   {}@{}{speed}",
+                        if model.is_empty() {
                             "Not reported"
                         } else {
-                            &m.model
+                            model
                         },
-                        if m.effort.is_empty() { "?" } else { &m.effort }
+                        if effort.is_empty() { "?" } else { effort }
                     ),
                     "normal",
                 );

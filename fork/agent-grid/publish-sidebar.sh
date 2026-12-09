@@ -3,6 +3,7 @@
 section=$1
 shift
 case "$section" in
+    shortcut) [ -n "${SHORTCUT_API_TOKEN:-}" ] || exit 0 ;;
     artifacts|mrs) ;;
     *) exit 2 ;;
 esac

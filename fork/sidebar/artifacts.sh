@@ -10,11 +10,10 @@
 # transcripts that changed.
 set -euo pipefail
 
-limit="${ARTIFACTS_LIMIT:-10}"
+limit="${ARTIFACTS_LIMIT:-50}"
 projects="${CLAUDE_PROJECTS_DIR:-$HOME/.claude/projects}"
 cache_dir="${XDG_STATE_HOME:-$HOME/.local/state}/hurdur-sidebar/artifacts"
 mkdir -p "$cache_dir"
-[ -d "$projects" ] || exit 0
 
 titles="$cache_dir/titles.tsv"
 touch "$titles"
@@ -61,7 +60,7 @@ while IFS= read -r -d '' transcript; do
     printf '%s' "$stamp" >"$cache.stamp"
   fi
   caches+=("$cache")
-done < <(find "$projects" -type f -name '*.jsonl' -mtime -7 -print0)
+done < <(if [ -d "$projects" ]; then find "$projects" -type f -name '*.jsonl' -mtime -7 -print0; fi)
 
 # Codex calls the Sites tools from scripts it writes, so their results have no fixed shape. A
 # site address in any tool output counts as activity on that site, titled by its slug.
@@ -107,7 +106,8 @@ while IFS=$'\t' read -r timestamp url title; do
     fi
   fi
   printf '%s\t%s\t%s\n' "$timestamp" "$url" "$title"
-done < <(awk -F '\t' -v limit="$limit" '
+done < <(awk -F '\t' -v limit="$limit" -v hidden="$cache_dir/hidden-urls.txt" '
+           BEGIN { while ((getline url < hidden) > 0) gone[url] = 1; close(hidden) }
            # A delete is the newest row for its artifact, so it is read before the rows it hides.
            $4 == "deleted" { gone[$2] }
            NF >= 2 && !($2 in gone) && !seen[$2]++ && shown++ < limit' <<<"$rows") \

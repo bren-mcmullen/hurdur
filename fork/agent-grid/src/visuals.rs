@@ -68,12 +68,17 @@ pub fn tool_glyph(name: &str) -> (String, &str) {
     (glyph.into(), style)
 }
 pub fn model_effort(model: &str, effort: &str) -> String {
+    let label = model_name(model);
+    format!("{label}@{}", if effort.is_empty() { "?" } else { effort })
+}
+
+pub(crate) fn model_name(model: &str) -> String {
     static LABEL: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^claude-(opus|sonnet|haiku)(?:-(\d+)-(\d+))?(?:-\d{8})?$").unwrap()
     });
     let short = model.strip_prefix("openai/").unwrap_or(model);
     let short = short.strip_prefix("anthropic/").unwrap_or(short);
-    let label = if let Some(c) = LABEL.captures(short) {
+    if let Some(c) = LABEL.captures(short) {
         let family = &c[1];
         let titled = format!("{}{}", family[..1].to_uppercase(), &family[1..]);
         if let (Some(major), Some(minor)) = (c.get(2), c.get(3)) {
@@ -85,8 +90,7 @@ pub fn model_effort(model: &str, effort: &str) -> String {
         "?".into()
     } else {
         short.into()
-    };
-    format!("{label}@{}", if effort.is_empty() { "?" } else { effort })
+    }
 }
 pub fn harness(kind: &str) -> String {
     let value = kind.trim().to_lowercase();

@@ -57,10 +57,22 @@ pub fn styles() -> HashMap<String, Style> {
         styles.insert(name, style);
     }
     for status in ["working", "done", "blocked", "idle", "unknown"] {
+        let style = styles[status];
         styles.insert(
             format!("selection:{status}"),
-            styles[status].add_modifier(Modifier::REVERSED | Modifier::BOLD),
+            style.add_modifier(Modifier::REVERSED | Modifier::BOLD),
         );
+        if let Some(background) = style.fg {
+            let gray = if light && matches!(status, "working" | "done" | "blocked") {
+                Color::Rgb(237, 232, 237)
+            } else {
+                Color::Rgb(52, 56, 67)
+            };
+            styles.insert(
+                format!("selection-muted:{status}"),
+                Style::default().fg(gray).bg(background),
+            );
+        }
     }
     sidebar::styles(&mut styles);
     styles
@@ -352,6 +364,8 @@ pub fn run(
     });
     let mut view = View::new(motion);
     view.icons = icons;
+    // The client-owned pin runs --stay without a server pane ID.
+    view.pinned = stay && client.is_some() && std::env::var_os("HERDR_PANE_ID").is_none();
     // What the view draws: the agent inventory, or its subagents as cards.
     let mut shown = state.clone();
     let mut shown_for: Option<Option<String>> = None;
@@ -535,6 +549,7 @@ pub fn run(
             }
         };
         match action {
+            Action::Quit if view.pinned => {}
             Action::Quit => break,
             Action::Refresh => {
                 if let Some(r) = &refresh {

@@ -220,6 +220,10 @@ pub struct Layout {
     pub capacity: usize,
 }
 
+pub fn max_columns(width: usize) -> usize {
+    ((width + 1) / 37).max(1)
+}
+
 pub fn layout(width: usize, height: usize, count: usize) -> Layout {
     let (width, height) = (width.max(1), height.max(1));
     if count == 0 {
@@ -229,7 +233,7 @@ pub fn layout(width: usize, height: usize, count: usize) -> Layout {
             capacity: 1,
         };
     }
-    let max_cols = ((width + 1) / 37).max(1);
+    let max_cols = max_columns(width);
     let max_rows = ((height + 1) / 9).max(1);
     let visible = count.min(max_cols * max_rows);
     let mut best = (f64::INFINITY, 1, 1);

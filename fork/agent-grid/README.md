@@ -5,6 +5,7 @@
 This copy is maintained in Hurdur, based on Jeff Arese’s Agent Grid at commit `343fa026a60b62a042ef1476f495a97a58ab52f5`. From the Hurdur repo root, run `sh fork/agent-grid/install.sh --hurdur` to build the fork Grid and configure its pin and feeds. See the [fork setup guide](../README.md) for credentials and the optional appearance preset.
 
 In Hurdur, press Cmd+G to show or hide the pinned Grid. Set `toggle_key` in `agent-grid.toml` beside Hurdur’s `config.toml` to use a different shortcut.
+The pinned Grid ignores quit keys. Escape still backs out of details, filters, and subagent cards.
 Set `side = "left"` in the same file and reattach to move the Grid to the left. Use `side = "right"` for the default placement.
 
 <p align="center">

@@ -25,68 +25,68 @@
       {
         "x": 0,
         "y": 2,
-        "text": "\u2554\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2557",
-        "style": "focus:working"
+        "text": "\u256d\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256e",
+        "style": "border"
       },
       {
         "x": 0,
         "y": 5,
-        "text": "\u255a\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u255d",
-        "style": "focus:working"
-      },
-      {
-        "x": 0,
-        "y": 3,
-        "text": "\u2551",
-        "style": "focus:working"
-      },
-      {
-        "x": 11,
-        "y": 3,
-        "text": "\u2551",
-        "style": "focus:working"
-      },
-      {
-        "x": 0,
-        "y": 4,
-        "text": "\u2551",
-        "style": "focus:working"
-      },
-      {
-        "x": 11,
-        "y": 4,
-        "text": "\u2551",
-        "style": "focus:working"
+        "text": "\u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256f",
+        "style": "border"
       },
       {
         "x": 2,
         "y": 2,
-        "text": " \u25b6 01  \u2026",
-        "style": "selection:working"
-      },
-      {
-        "x": 2,
-        "y": 3,
-        "text": "\u273b",
-        "style": "harness:claude"
-      },
-      {
-        "x": 4,
-        "y": 3,
-        "text": "Sonne\u2026",
-        "style": "title"
-      },
-      {
-        "x": 2,
-        "y": 4,
-        "text": "frontend",
-        "style": "title"
+        "text": " Agents ",
+        "style": "brand"
       },
       {
         "x": 0,
-        "y": 6,
-        "text": "  frontend \u2026",
-        "style": "muted"
+        "y": 3,
+        "text": "\u2502",
+        "style": "border"
+      },
+      {
+        "x": 11,
+        "y": 3,
+        "text": "\u2502",
+        "style": "border"
+      },
+      {
+        "x": 0,
+        "y": 4,
+        "text": "\u2502",
+        "style": "border"
+      },
+      {
+        "x": 11,
+        "y": 4,
+        "text": "\u2502",
+        "style": "border"
+      },
+      {
+        "x": 1,
+        "y": 3,
+        "text": "\u2022 01  Pol\u2026",
+        "style": "selection:working"
+      },
+      {
+        "x": 1,
+        "y": 4,
+        "text": "\u2026 ",
+        "style": "selection-muted:working"
+      },
+      {
+        "x": 3,
+        "y": 4,
+        "text": "\u270e ",
+        "style": "selection:working"
+      },
+      {
+        "x": 5,
+        "y": 4,
+        "text": "\u2265$1.24",
+        "style": "selection:working"
       },
       {
         "x": 0,

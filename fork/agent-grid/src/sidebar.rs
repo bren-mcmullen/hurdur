@@ -1,6 +1,6 @@
 use crate::{
     integrations::valid_url,
-    model::{Rect, clip, width},
+    model::{Rect, clip, max_columns, width},
     platform,
     view::Draw,
 };
@@ -76,25 +76,37 @@ impl Sidebar {
         changed
     }
 
-    pub fn fits_artifacts(&self, width: usize, height: usize) -> bool {
+    pub(crate) fn artifacts_min_height(&self, width: usize, height: usize) -> Option<usize> {
+        if width < MIN_BOX_WIDTH {
+            return None;
+        }
         let [artifacts, _, shortcut] = &self.cards;
+        if max_columns(width) == 1 {
+            let sections = usize::from(!artifacts.is_empty()) + usize::from(!shortcut.is_empty());
+            let minimum = sections * 3;
+            return (sections > 0 && height >= minimum).then_some(minimum);
+        }
         let rows = artifacts.len().max(shortcut.len());
-        rows > 0 && width >= MIN_BOX_WIDTH && height >= rows.min(MIN_PREVIEW_ROWS) + 2
+        let minimum = rows.min(MIN_PREVIEW_ROWS) + 2;
+        (rows > 0 && height >= minimum).then_some(minimum)
     }
 
     pub fn layout(&self, width: usize, height: usize) -> Regions {
+        let compact = max_columns(width) == 1;
         let wanted = self.cards[1].len();
         let rows = wanted.min(height.saturating_sub(MIN_AGENT_HEIGHT + 2));
         if rows == 0 || rows < wanted.min(MIN_PREVIEW_ROWS) || width < MIN_BOX_WIDTH {
             return Regions {
                 agent_height: height,
                 mrs: None,
+                compact,
             };
         }
         let list_height = rows + 2;
         let agent_height = height - list_height;
         Regions {
             agent_height,
+            compact,
             mrs: Some(Rect {
                 x: 0,
                 y: agent_height - 2,
@@ -125,6 +137,7 @@ fn read_cards(path: &Path, max_rows: usize) -> Option<Vec<Card>> {
 pub struct Regions {
     pub agent_height: usize,
     mrs: Option<Rect>,
+    compact: bool,
 }
 
 #[derive(Default)]
@@ -155,31 +168,16 @@ impl CardView {
             } else {
                 "border"
             };
-            let border = "─".repeat(area.width - 2);
-            put(frame, area.x, area.y, format!("╭{border}╮"), border_style);
-            put(
-                frame,
-                area.x,
-                area.y + area.height - 1,
-                format!("╰{border}╯"),
-                border_style,
-            );
+            if index == 0 && regions.compact {
+                self.draw_compact_feeds(sidebar, area, border_style, frame);
+                continue;
+            }
             let title = if index == 0 && cards.is_empty() && !split {
                 2
             } else {
                 index
             };
-            put(
-                frame,
-                area.x + 2,
-                area.y,
-                format!(" {} ", GROUPS[title].0),
-                "brand",
-            );
-            for row in area.y + 1..area.y + area.height - 1 {
-                put(frame, area.x, row, "│", border_style);
-                put(frame, area.x + area.width - 1, row, "│", border_style);
-            }
+            draw_section(frame, area, GROUPS[title].0, border_style);
             if split {
                 let entries = rows - 1;
                 let artifact_rows = entries.div_ceil(2);
@@ -190,6 +188,7 @@ impl CardView {
                     area.y + 1,
                     &cards[..cards.len().min(artifact_rows)],
                 );
+                let border = "─".repeat(area.width - 2);
                 put(frame, area.x, divider, format!("├{border}┤"), border_style);
                 put(frame, area.x + 2, divider, " Shortcut ", "brand");
                 self.draw_entries(
@@ -201,6 +200,35 @@ impl CardView {
             } else {
                 let cards = if title == 2 { shortcut } else { cards };
                 self.draw_entries(frame, area, area.y + 1, &cards[..cards.len().min(rows)]);
+            }
+        }
+    }
+
+    fn draw_compact_feeds(
+        &mut self,
+        sidebar: &Sidebar,
+        mut area: Rect,
+        border_style: &str,
+        frame: &mut Vec<Draw>,
+    ) {
+        let [artifacts, _, shortcut] = &sidebar.cards;
+        let sections = usize::from(!artifacts.is_empty()) + usize::from(!shortcut.is_empty());
+        let rows = area.height - sections * 2;
+        let artifact_rows = if artifacts.is_empty() || shortcut.is_empty() {
+            rows.min(artifacts.len())
+        } else {
+            rows.div_ceil(2)
+                .max(rows.saturating_sub(shortcut.len()))
+                .min(artifacts.len())
+                .min(rows - 1)
+        };
+        let shortcut_rows = (rows - artifact_rows).min(shortcut.len());
+        for (index, count) in [(0, artifact_rows), (2, shortcut_rows)] {
+            if count > 0 {
+                area.height = count + 2;
+                draw_section(frame, area, GROUPS[index].0, border_style);
+                self.draw_entries(frame, area, area.y + 1, &sidebar.cards[index][..count]);
+                area.y += area.height;
             }
         }
     }
@@ -230,6 +258,29 @@ impl CardView {
             .iter()
             .find(|(rect, _)| contains(*rect, x, y))
             .map(|(_, url)| url.as_str())
+    }
+}
+
+pub(crate) fn draw_section(frame: &mut Vec<Draw>, area: Rect, title: &str, style: &str) {
+    let border = "─".repeat(area.width - 2);
+    put(frame, area.x, area.y, format!("╭{border}╮"), style);
+    put(
+        frame,
+        area.x,
+        area.y + area.height - 1,
+        format!("╰{border}╯"),
+        style,
+    );
+    put(
+        frame,
+        area.x + 2,
+        area.y,
+        clip(&format!(" {title} "), area.width - 3, true),
+        "brand",
+    );
+    for row in area.y + 1..area.y + area.height - 1 {
+        put(frame, area.x, row, "│", style);
+        put(frame, area.x + area.width - 1, row, "│", style);
     }
 }
 
@@ -426,7 +477,7 @@ mod tests {
         };
         view.draw(
             &sidebar,
-            &sidebar.layout(36, 15),
+            &sidebar.layout(73, 15),
             Some(card),
             true,
             &mut frame,
@@ -450,7 +501,7 @@ mod tests {
         frame.clear();
         view.draw(
             &sidebar,
-            &sidebar.layout(36, 15),
+            &sidebar.layout(73, 15),
             Some(card),
             true,
             &mut frame,
@@ -490,7 +541,7 @@ mod tests {
             };
             view.draw(
                 &sidebar,
-                &sidebar.layout(36, 15),
+                &sidebar.layout(73, 15),
                 Some(area),
                 false,
                 &mut Vec::new(),
@@ -550,18 +601,23 @@ mod tests {
         );
 
         let mut narrow = View::new(false);
-        narrow.arrange(&state, 36, 14);
+        narrow.arrange(&state, 36, 8);
         assert_eq!(narrow.visible, [0]);
         assert!(narrow.artifacts_area.is_none());
         narrow.move_by(&state, 3, false);
-        narrow.arrange(&state, 36, 14);
+        narrow.arrange(&state, 36, 8);
         assert!(narrow.visible.is_empty());
         assert!(narrow.artifacts_area.is_some());
         assert!(narrow.artifacts_selected);
         narrow.move_by(&state, -1, false);
-        narrow.arrange(&state, 36, 14);
+        narrow.arrange(&state, 36, 8);
         assert_eq!(narrow.selected, "p2");
         assert!(narrow.artifacts_area.is_none());
+        narrow.arrange(&state, 36, 14);
+        assert_eq!(narrow.visible, [0, 1]);
+        let area = narrow.artifacts_area.expect("artifact card below agents");
+        assert_eq!(area.y, narrow.top + 6);
+        assert!(area.height >= 3);
     }
 
     #[test]

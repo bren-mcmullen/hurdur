@@ -25,7 +25,7 @@ impl Fixture {
         let dir = dir.tempdir_in("/tmp").unwrap();
         #[cfg(not(unix))]
         let dir = dir.tempdir().unwrap();
-        fs::write(dir.path().join("snapshot.json"),json!({"agents":[{"pane_id":"w1:p1","agent":"claude","name":"first","agent_status":"working"},{"pane_id":"w1:p2","agent":"codex","name":"second","agent_status":"blocked"}]}).to_string()).unwrap();
+        fs::write(dir.path().join("snapshot.json"),json!({"agents":[{"pane_id":"w1:p1","agent":"claude","name":"first","title":"first","agent_status":"working"},{"pane_id":"w1:p2","agent":"codex","name":"second","title":"second","agent_status":"blocked"}]}).to_string()).unwrap();
         Self { dir }
     }
     fn command(&self) -> Command {
@@ -150,6 +150,54 @@ fn keyboard_focus_and_clean_terminal_exit() {
 }
 #[cfg(unix)]
 #[test]
+fn pinned_grid_ignores_quit_keys_and_keeps_escape_navigation() {
+    let f = Fixture::new();
+    let mut t = Terminal::spawn(
+        f.command()
+            .args(["--stay", "--no-motion"])
+            .env_remove("HERDR_PANE_ID"),
+        140,
+        38,
+    )
+    .unwrap();
+    t.wait_for(WAIT, |t| t.contains("Bash")).unwrap();
+    assert!(!t.contains("Esc close"));
+    for (i, (key, zoom)) in [
+        (&b"q"[..], false),
+        (b"\x1b", false),
+        (b"\x03", false),
+        (b"\x04", false),
+        (b"z", true),
+        (b"\x1b", false),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        t.send(key).unwrap();
+        t.wait_for(WAIT, |t| {
+            t.traces()
+                .last()
+                .is_some_and(|trace| trace["input"] == i + 1 && trace["zoom"] == zoom)
+        })
+        .unwrap();
+    }
+    t.child.kill().unwrap();
+    t.wait_for(WAIT, |t| t.child.try_wait().unwrap().is_some())
+        .unwrap();
+
+    let mut split = Terminal::spawn(
+        f.command().arg("--stay").env("HERDR_PANE_ID", "w1:p3"),
+        140,
+        38,
+    )
+    .unwrap();
+    split.wait_for(WAIT, |t| t.contains("Bash")).unwrap();
+    split.send(b"q").unwrap();
+    finish(&mut split);
+}
+
+#[cfg(unix)]
+#[test]
 fn external_tab_focus_updates_the_grid_selection() {
     let f = Fixture::new();
     let path = f.dir.path().join("snapshot.json");
@@ -223,6 +271,70 @@ fn mouse_focus_and_escape_do_not_send_agent_input() {
                 .all(|c| ["api", "pane", "agent"].contains(&c[0].as_str().unwrap()))
         );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn one_column_resize_keeps_selection_and_opening_by_keyboard_and_mouse() {
+    for (open, pane) in [
+        (&b"\r"[..], "w1:p2"),
+        (&b"\x1b[<0;4;7M"[..], "w1:p1"),
+        (&b"\x1b[<0;4;8M"[..], "w1:p1"),
+    ] {
+        let f = Fixture::new();
+        let mut t = Terminal::spawn(&mut f.command(), 72, 24).unwrap();
+        t.wait_for(WAIT, |t| {
+            t.contains(" Agents ") && t.contains("first") && t.contains("second")
+        })
+        .unwrap();
+        let second_is_selected = |t: &Terminal| {
+            t.traces()
+                .last()
+                .is_some_and(|trace| trace["selected"] == "w1:p2")
+        };
+        t.send(b"\x1b[B").unwrap();
+        t.wait_for(WAIT, |t| second_is_selected(t)).unwrap();
+        t.output.clear();
+        t.resize(73, 24).unwrap();
+        t.wait_for(WAIT, |t| t.contains("SELECTED") && second_is_selected(t))
+            .unwrap();
+        t.output.clear();
+        t.resize(36, 24).unwrap();
+        t.wait_for(WAIT, |t| t.contains("◆ GRID") && second_is_selected(t))
+            .unwrap();
+        t.send(open).unwrap();
+        finish(&mut t);
+        assert!(f.calls().contains(&json!(["agent", "focus", pane])));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn compact_agent_paging_keeps_inventory_order() {
+    let f = Fixture::new();
+    let agents: Vec<_> = (1..=5)
+        .map(|i| json!({"pane_id": format!("w1:p{i}"), "agent":"codex", "title":format!("worker-{i}"), "agent_status":"idle"}))
+        .collect();
+    fs::write(
+        f.dir.path().join("snapshot.json"),
+        json!({"agents": agents}).to_string(),
+    )
+    .unwrap();
+    let mut t = Terminal::spawn(&mut f.command(), 52, 14).unwrap();
+    t.wait_for(WAIT, |t| t.contains("worker-4")).unwrap();
+    assert!(!t.contains("worker-5"));
+    for (key, pane) in [(&b"\x1b[6~"[..], "w1:p5"), (&b"\x1b[5~"[..], "w1:p1")] {
+        t.output.clear();
+        t.send(key).unwrap();
+        t.wait_for(WAIT, |t| {
+            t.traces()
+                .last()
+                .is_some_and(|trace| trace["selected"] == pane)
+        })
+        .unwrap();
+    }
+    t.send(b"q").unwrap();
+    finish(&mut t);
 }
 #[cfg(unix)]
 #[test]
@@ -409,7 +521,11 @@ fn sidebar_cards_open_cached_urls_without_focusing_an_agent() {
     let f = Fixture::new();
     let cache = f.dir.path().join("hurdur-sidebar/grid");
     fs::create_dir_all(&cache).unwrap();
-    for (section, title) in [("artifacts", "Artifact"), ("mrs", "Merge request")] {
+    for (section, title) in [
+        ("artifacts", "Artifact"),
+        ("mrs", "Merge request"),
+        ("shortcut", "Story"),
+    ] {
         let entries = (1..=5)
             .map(|i| {
                 json!({
@@ -435,26 +551,35 @@ fn sidebar_cards_open_cached_urls_without_focusing_an_agent() {
         std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
     ))
     .unwrap();
-    let mut t = Terminal::spawn(f.command().env("PATH", path), 61, 17).unwrap();
-    t.wait_for(WAIT, |t| t.contains("MRs")).unwrap();
+    let mut t = Terminal::spawn(
+        f.command()
+            .env("PATH", path)
+            .env("SHORTCUT_API_TOKEN", "grid-fixture"),
+        61,
+        28,
+    )
+    .unwrap();
+    t.wait_for(WAIT, |t| {
+        [" Agents ", " Artifacts ", " Shortcut ", " MRs "]
+            .iter()
+            .all(|label| t.contains(label))
+    })
+    .unwrap();
     let opened = f.dir.path().join("opened");
 
-    t.send(b"\x1b[<0;59;12M\x1b[<0;59;12m").unwrap();
-    t.wait_for(WAIT, |_| opened.exists()).unwrap();
-    assert_eq!(
-        fs::read_to_string(&opened).unwrap().trim(),
-        "https://example.test/mrs/1"
-    );
-    fs::remove_file(&opened).unwrap();
-
-    t.send(b"\x1b[F").unwrap();
-    t.wait_for(WAIT, |t| t.contains("Artifacts")).unwrap();
-    t.send(b"\x1b[<0;3;6M\x1b[<0;3;6m").unwrap();
-    t.wait_for(WAIT, |_| opened.exists()).unwrap();
-    assert_eq!(
-        fs::read_to_string(opened).unwrap().trim(),
-        "https://example.test/artifacts/3"
-    );
+    for (row, url) in [
+        (21, "https://example.test/mrs/1"),
+        (14, "https://example.test/artifacts/2"),
+        (17, "https://example.test/shortcut/1"),
+    ] {
+        t.send(format!("\x1b[<0;3;{row}M\x1b[<0;3;{row}m").as_bytes())
+            .unwrap();
+        t.wait_for(WAIT, |_| {
+            fs::read_to_string(&opened).is_ok_and(|s| s.trim() == url)
+        })
+        .unwrap();
+        fs::remove_file(&opened).unwrap();
+    }
     assert!(!f.calls().iter().any(|args| args[0] == "agent"));
     t.send(b"q").unwrap();
     finish(&mut t);

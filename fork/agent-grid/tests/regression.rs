@@ -267,21 +267,102 @@ fn animation_is_bounded_and_stops_for_settled_or_reduced_motion() {
 }
 
 #[test]
-fn compact_working_cards_keep_the_existing_animation() {
+fn short_full_cards_keep_the_existing_animation() {
     let mut state = demo_state();
     state.agents.truncate(1);
     for height in [12, 13, 15] {
         let mut view = View::new(true);
-        let earlier = view.draw(&state, 50, height, 1800000000.0, 0.0);
+        let earlier = view.draw(&state, 73, height, 1800000000.0, 0.0);
         assert!((8..12).contains(&view.geometry.rects[0].height));
         assert!(view.animating(&state));
-        assert_ne!(earlier, view.draw(&state, 50, height, 1800000000.0, 1.0));
+        assert_ne!(earlier, view.draw(&state, 73, height, 1800000000.0, 1.0));
 
         view.motion = false;
-        let earlier = view.draw(&state, 50, height, 1800000000.0, 0.0);
+        let earlier = view.draw(&state, 73, height, 1800000000.0, 0.0);
         assert!(!view.animating(&state));
-        assert_eq!(earlier, view.draw(&state, 50, height, 1800000000.0, 1.0));
+        assert_eq!(earlier, view.draw(&state, 73, height, 1800000000.0, 1.0));
     }
+}
+
+#[test]
+fn one_column_renders_numbered_two_row_cards_with_inline_animation() {
+    let mut state = demo_state();
+    state.agents[0].number = "9".into();
+    let mut view = View::new(true);
+    let styles = herdr_agent_grid::app::styles();
+    assert_eq!(
+        styles["selection-muted:working"].bg,
+        styles["selection:working"].fg
+    );
+    for w in [36, 72] {
+        let first = view.draw(&state, w, 24, 1800000000.0, 0.0);
+        assert_eq!(view.geometry.columns, 1);
+        assert_eq!(view.visible, (0..6).collect::<Vec<_>>());
+        assert!(
+            view.geometry
+                .rects
+                .iter()
+                .enumerate()
+                .all(|(i, r)| r.y == 1 + 2 * i && r.height == 2)
+        );
+        assert!(view.animating(&state));
+        let frame = herdr_agent_grid::app::plain_frame(&first, w, 24);
+        let rows: Vec<_> = frame.lines().skip(view.top).take(14).collect();
+        assert!(rows[0].starts_with('╭') && rows[0].contains(" Agents "));
+        assert!(rows[13].starts_with('╰'));
+        for (i, (status, model, cost)) in [
+            ("✎ WRITE", "Sonnet", "≥$1.24"),
+            ("▸ TOOL", "gpt-demo", "~$0.53"),
+            ("! NEEDS INPUT", "Opus", "$2.68"),
+            ("✓ DONE", "gpt-demo", "~$0.58"),
+            ("○ IDLE", "?", "—"),
+            ("✻ THINK", "Opus", "$0.77"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let number = if i == 0 { 9 } else { i + 1 };
+            assert!(
+                rows[1 + 2 * i].starts_with(&format!("│• {number:02}  {}", state.agents[i].title))
+            );
+            let row = rows[2 + 2 * i];
+            assert!(row.starts_with(&format!("│  {model} ")), "{row}");
+            assert!(row.contains(status), "{row}");
+            assert!(row.ends_with(&format!("{cost}│")), "{row}");
+        }
+        assert!(!frame.contains('@'));
+        assert!(!rows.iter().any(|row| row.contains("tokens")));
+        let selected_metrics = first
+            .iter()
+            .filter(|draw| draw.y == view.top + 2 && draw.x > 0 && draw.x < w - 1);
+        assert!(selected_metrics.clone().all(|draw| {
+            matches!(
+                draw.style.as_str(),
+                "selection:working" | "selection-muted:working"
+            )
+        }));
+        assert!(selected_metrics.clone().any(|draw| {
+            draw.style == "selection-muted:working"
+                && draw.text.chars().any(|c| ('▁'..='█').contains(&c))
+        }));
+        assert!(first.iter().any(|draw| {
+            draw.y == view.top + 4 && draw.style == "muted" && draw.text.trim() == "gpt-demo"
+        }));
+        let later = view.draw(&state, w, 24, 1800000000.0, 1.0);
+        for offset in 0..6 {
+            let y = view.top + 2 + offset * 2;
+            let earlier_row = first.iter().filter(|d| d.y == y);
+            let later_row = later.iter().filter(|d| d.y == y);
+            assert_eq!(
+                earlier_row.eq(later_row),
+                state.agents[offset].status != "working"
+            );
+        }
+    }
+    view.motion = false;
+    let still = view.draw(&state, 36, 24, 1800000000.0, 0.0);
+    assert!(!view.animating(&state));
+    assert_eq!(still, view.draw(&state, 36, 24, 1800000000.0, 1.0));
 }
 
 #[test]

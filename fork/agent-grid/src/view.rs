@@ -1,8 +1,10 @@
 use crate::model::*;
 use crate::visuals::*;
-use crate::{activity::Completion, costs, integrations};
+use crate::{activity::Completion, costs, integrations, sidebar};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+
+const COMPACT_CARD_ROWS: usize = 2;
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Draw {
@@ -34,7 +36,15 @@ impl Painter {
             });
         }
     }
-    fn core(&mut self, area: Rect, phase: &str, identity: &str, tick: f64, motion: bool) {
+    fn core(
+        &mut self,
+        area: Rect,
+        phase: &str,
+        identity: &str,
+        tick: f64,
+        motion: bool,
+        style_override: Option<&str>,
+    ) {
         for (cx, cy, text, style) in
             core_runs(phase, area.width, area.height, tick, identity, motion)
         {
@@ -42,7 +52,7 @@ impl Painter {
                 x: area.x + cx,
                 y: area.y + cy,
                 text,
-                style,
+                style: style_override.map_or(style, str::to_owned),
             });
         }
     }
@@ -50,6 +60,84 @@ impl Painter {
         if row > 0 && row < r.height - 1 {
             self.put(r.x + 2, r.y + row, text, style, r.width - 4);
         }
+    }
+    fn compact_card(
+        &mut self,
+        r: Rect,
+        agent: &Agent,
+        metrics: &Metrics,
+        phase: &str,
+        selected: bool,
+        tick: Option<f64>,
+    ) {
+        let status = status(&agent.status);
+        let selection = selected.then(|| format!("selection:{status}"));
+        let style = selection.as_deref();
+        let muted = selected.then(|| format!("selection-muted:{status}"));
+        let muted = muted.as_deref();
+        let inset = if r.width >= 16 { 2 } else { 0 };
+        if inset > 0 {
+            self.put(r.x, r.y, "  ", style.unwrap_or("normal"), inset);
+        }
+        let r = Rect {
+            x: r.x + inset,
+            width: r.width - inset,
+            ..r
+        };
+        let model = model_name(metrics.model_and_effort().0);
+        let cost = cost_label(metrics);
+        let animated = usize::from(tick.is_some());
+        let cost_width = width(&cost).min(r.width - 4 - 2 * animated);
+        let cost_x = r.width - cost_width;
+        let mut badge = badge(phase);
+        if width(badge) + 6 + 2 * animated > cost_x {
+            badge = &badge[..badge.find(' ').unwrap_or(badge.len())];
+        }
+        let badge_width = width(badge) + 1;
+        let model_space = cost_x - badge_width - 1;
+        let animation_width = if tick.is_some() {
+            model_space.saturating_sub(width(&model) + 1).clamp(1, 16)
+        } else {
+            0
+        };
+        let model_width = model_space - animation_width - animated;
+        self.put(
+            r.x,
+            r.y,
+            padded(&model, model_width) + " ",
+            muted.unwrap_or("muted"),
+            model_width + 1,
+        );
+        self.put(
+            r.x + model_width + 1,
+            r.y,
+            format!("{badge} "),
+            style.unwrap_or(status),
+            badge_width,
+        );
+        if let Some(tick) = tick {
+            self.core(
+                Rect {
+                    x: r.x + cost_x - animation_width - 1,
+                    y: r.y,
+                    width: animation_width,
+                    height: 1,
+                },
+                phase,
+                &agent.pane_id,
+                tick,
+                true,
+                muted,
+            );
+            self.put(r.x + cost_x - 1, r.y, " ", style.unwrap_or("normal"), 1);
+        }
+        self.put(
+            r.x + cost_x,
+            r.y,
+            cost,
+            style.unwrap_or("metric"),
+            cost_width,
+        );
     }
 }
 fn status(s: &str) -> &str {
@@ -281,6 +369,8 @@ pub struct View {
     pub artifacts_selected: bool,
     pub card_count: usize,
     pub geometry: Layout,
+    compact: bool,
+    pub(crate) pinned: bool,
     pub page: usize,
     pub page_count: usize,
     pub top: usize,
@@ -511,8 +601,11 @@ impl View {
         }
         self.top = if height >= 18 { 5 } else { 2 };
         let card_height = height.saturating_sub(self.top + 2).max(1);
-        let has_artifacts =
-            !self.subagents && !self.zoom && state.sidebar.fits_artifacts(width, card_height);
+        self.compact = !self.zoom && max_columns(width) == 1;
+        let artifacts_height = (!self.subagents && !self.zoom)
+            .then(|| state.sidebar.artifacts_min_height(width, card_height))
+            .flatten();
+        let has_artifacts = artifacts_height.is_some();
         self.card_count = self.items.len() + usize::from(has_artifacts);
         self.artifacts_selected &= has_artifacts && self.selected.is_empty();
         if !self.indices.contains_key(&self.selected) {
@@ -529,15 +622,33 @@ impl View {
             }
         }
         let index = self.index();
-        self.geometry = layout(
-            width,
-            card_height,
-            if self.zoom && !self.items.is_empty() {
-                1
-            } else {
-                self.card_count
-            },
-        );
+        self.geometry = if self.compact {
+            let agent_rows = card_height.saturating_sub(2 + artifacts_height.unwrap_or(0));
+            let slots = agent_rows / COMPACT_CARD_ROWS + usize::from(has_artifacts);
+            let visible = self.card_count.min(slots.max(1));
+            Layout {
+                rects: (0..visible)
+                    .map(|row| Rect {
+                        x: 1,
+                        y: 1 + row * COMPACT_CARD_ROWS,
+                        width: width.saturating_sub(2),
+                        height: COMPACT_CARD_ROWS,
+                    })
+                    .collect(),
+                columns: 1,
+                capacity: visible.max(1),
+            }
+        } else {
+            layout(
+                width,
+                card_height,
+                if self.zoom && !self.items.is_empty() {
+                    1
+                } else {
+                    self.card_count
+                },
+            )
+        };
         self.page = index / self.geometry.capacity;
         self.page_count = self.card_count.div_ceil(self.geometry.capacity).max(1);
         let start = if self.zoom {
@@ -549,10 +660,23 @@ impl View {
         let item_count = self.items.len();
         self.visible = self.items[start.min(item_count)..end.min(item_count)].to_vec();
         self.artifacts_area = if has_artifacts && (start..end).contains(&item_count) {
-            let rect = self.geometry.rects[item_count - start];
+            let rect = &mut self.geometry.rects[item_count - start];
+            if self.compact {
+                let y = if self.visible.is_empty() {
+                    0
+                } else {
+                    rect.y + 1
+                };
+                *rect = Rect {
+                    x: 0,
+                    y,
+                    width,
+                    height: card_height - y,
+                };
+            }
             Some(Rect {
                 y: rect.y + self.top,
-                ..rect
+                ..*rect
             })
         } else {
             None
@@ -576,7 +700,9 @@ impl View {
         self.motion
             && self.visible.iter().zip(&self.geometry.rects).any(|(i, r)| {
                 state.agents[*i].status == "working"
-                    && ((r.height >= 12 && r.width >= 4) || (r.height >= 8 && r.width >= 16))
+                    && ((self.compact && r.width >= 10)
+                        || (r.height >= 12 && r.width >= 4)
+                        || (r.height >= 8 && r.width >= 16))
             })
     }
     fn overview(&mut self, state: &State) -> (HashMap<String, usize>, String) {
@@ -844,7 +970,7 @@ impl View {
                 );
             }
         }
-        if width < 12 || height < 7 {
+        if width < 12 || height < 7 || self.compact && height < 8 {
             p.put(
                 0,
                 2.min(height.saturating_sub(1)),
@@ -876,6 +1002,23 @@ impl View {
             );
         }
         let empty = Metrics::default();
+        if self.compact && !self.visible.is_empty() {
+            sidebar::draw_section(
+                &mut p.commands,
+                Rect {
+                    x: 0,
+                    y: self.top,
+                    width,
+                    height: 2 + self.visible.len() * COMPACT_CARD_ROWS,
+                },
+                if self.subagents {
+                    "Subagents"
+                } else {
+                    "Agents"
+                },
+                "border",
+            );
+        }
         for (i, original) in self.visible.iter().zip(&self.geometry.rects) {
             let a = &state.agents[*i];
             let r = Rect {
@@ -883,11 +1026,42 @@ impl View {
                 ..*original
             };
             let (x, y, w, h) = (r.x, r.y, r.width, r.height);
+            let selected = a.pane_id == self.selected;
+            let m = state.metrics.get(&a.pane_id).unwrap_or(&empty);
+            let phase = phase(&a.status, m);
+            // Failed subagents share the `blocked` colors but are not waiting on input.
+            let phase = if self.subagents && phase == "blocked" {
+                "failed"
+            } else {
+                phase
+            };
+            // Use the same number and heading as the full cards.
+            let number = a.number.parse::<usize>().unwrap_or(i + 1);
+            let (heading, subtitle) = if self.subagents {
+                (&a.name, &a.title)
+            } else {
+                (&a.title, &a.name)
+            };
+            if self.compact {
+                let title = format!("• {number:02}  {heading}");
+                if selected {
+                    p.put(
+                        x,
+                        y,
+                        padded(&title, w),
+                        format!("selection:{}", status(&a.status)),
+                        w,
+                    );
+                } else {
+                    p.put(x, y, title, "card-title", w);
+                }
+                let tick = (self.motion && a.status == "working").then_some(tick);
+                p.compact_card(Rect { y: y + 1, ..r }, a, m, phase, selected, tick);
+                continue;
+            }
             if w < 4 || h < 4 {
                 continue;
             }
-            let selected = a.pane_id == self.selected;
-            let m = state.metrics.get(&a.pane_id).unwrap_or(&empty);
             let (model, effort) = m.model_and_effort();
             let speed = if m.codex_fast == Some(true) {
                 " fast"
@@ -904,13 +1078,6 @@ impl View {
                 )
             } else {
                 std::borrow::Cow::Borrowed(&m.subagents)
-            };
-            let phase = phase(&a.status, m);
-            // Failed subagents share the `blocked` colors but are not waiting on input.
-            let phase = if self.subagents && phase == "blocked" {
-                "failed"
-            } else {
-                phase
             };
             let badge = badge(phase);
             let ss = status(&a.status);
@@ -939,13 +1106,6 @@ impl View {
                 p.put(x, y + row, ver, &border, 1);
                 p.put(x + w - 1, y + row, ver, &border, 1);
             }
-            // Agents with a herdr number show it, so the label matches the 1-9 keys.
-            let number = a.number.parse::<usize>().unwrap_or(i + 1);
-            let (heading, subtitle) = if self.subagents {
-                (&a.name, &a.title)
-            } else {
-                (&a.title, &a.name)
-            };
             if selected {
                 let tag = if w >= 30 { " SELECTED " } else { "" };
                 let title = padded(&format!(" ▶ {number:02}  {heading} "), w - 4 - tag.len()) + tag;
@@ -1060,6 +1220,7 @@ impl View {
                     &a.pane_id,
                     tick,
                     self.motion,
+                    None,
                 );
                 let cr = if h >= 14 { 6 } else { 5 };
                 let latest = if m.last_call.is_empty() {
@@ -1278,6 +1439,7 @@ impl View {
                         &a.pane_id,
                         tick,
                         true,
+                        None,
                     );
                 }
             }
@@ -1561,7 +1723,9 @@ impl View {
                 "blocked",
                 width,
             );
-        } else if let Some(i) = self.items.get(self.index()) {
+        } else if !self.compact
+            && let Some(i) = self.items.get(self.index())
+        {
             let a = &state.agents[*i];
             let m = state.metrics.get(&a.pane_id).unwrap_or(&empty);
             let detail = if !m.issue.is_empty() {
@@ -1614,6 +1778,12 @@ impl View {
             } else {
                 "  f attention   c recent   ↑↓←→ select   Enter open   z details   s subagents   / filter   Esc close"
             };
+        }
+        if self.pinned {
+            legend = legend
+                .strip_suffix("Esc close")
+                .unwrap_or(legend)
+                .trim_end();
         }
         p.put(0, height - 1, legend, "muted", width);
         p.commands

@@ -130,6 +130,7 @@ pub(super) struct PinnedGrid {
     process: Option<GridProcess>,
     message: Option<String>,
     focused: bool,
+    last_focus_title: Option<String>,
     pressed: Option<MouseButton>,
     drag_start_width: Option<u16>,
 }
@@ -259,6 +260,22 @@ impl PinnedGrid {
 }
 
 impl ClientShellState {
+    fn reconcile_grid_focus(&mut self) -> bool {
+        let grid = &mut self.fork_grid;
+        if !grid.focused {
+            return false;
+        }
+        let title = grid
+            .process
+            .as_ref()
+            .and_then(|p| p.runtime.terminal_title());
+        let pane = self
+            .snapshot
+            .as_deref()
+            .and_then(|s| s.focused_pane_id.as_deref());
+        grid.release_focus(title, pane)
+    }
+
     fn handle_grid_toggle_key(
         &mut self,
         key: &crate::input::TerminalKey,
@@ -309,14 +326,16 @@ impl ClientShellState {
                 process.runtime.shutdown();
             }
             self.fork_grid.focused = false;
+            self.fork_grid.last_focus_title = None;
             self.fork_grid.pressed = None;
             self.fork_grid.message = Some("Agent Grid closed. Reattach to reopen.".into());
             return true;
         }
-        process.dirty.is_pending()
+        let repaint = process.dirty.is_pending()
             && self
                 .last_composed_size
-                .is_some_and(|(cols, rows)| self.config.grid_area(cols, rows).is_some())
+                .is_some_and(|(cols, rows)| self.config.grid_area(cols, rows).is_some());
+        self.reconcile_grid_focus() | repaint
     }
 
     pub(super) fn handle_fork_grid_input(
@@ -361,11 +380,18 @@ impl ClientShellState {
             }
             let inside = super::contains(area, (mouse.column, mouse.row));
             if matches!(mouse.kind, MouseEventKind::Down(_)) && grid.focused != inside {
+                if inside {
+                    grid.last_focus_title = grid
+                        .process
+                        .as_ref()
+                        .and_then(|p| p.runtime.terminal_title());
+                }
                 grid.focused = inside;
                 outcome.repaint = true;
             }
             return grid.mouse(*mouse, area, inside);
         }
+        outcome.repaint |= self.reconcile_grid_focus();
         let grid = &mut self.fork_grid;
         let Some(process) = &grid.process else {
             return false;
@@ -454,6 +480,25 @@ impl ClientShellState {
 }
 
 impl PinnedGrid {
+    fn release_focus(&mut self, title: Option<String>, focused_pane: Option<&str>) -> bool {
+        let Some(title) = title else { return false };
+        // Wait until the client can route keystrokes to the pane the Grid activated.
+        let target = title
+            .strip_prefix("herdr-grid-focus:")
+            .and_then(|title| title.split_once(':'))
+            .map(|(_, pane)| pane);
+        if !self.focused
+            || target.is_none()
+            || target != focused_pane
+            || self.last_focus_title.as_ref() == Some(&title)
+        {
+            return false;
+        }
+        self.last_focus_title = Some(title);
+        self.focused = false;
+        true
+    }
+
     fn mouse(&mut self, mouse: MouseEvent, area: Rect, inside: bool) -> bool {
         let Some(process) = &self.process else {
             return false;
@@ -498,6 +543,24 @@ impl PinnedGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grid_releases_focus_once_per_successful_activation() {
+        let mut grid = PinnedGrid::default();
+        let title = "herdr-grid-focus:1:w1:p2";
+        assert!(!grid.release_focus(Some(title.into()), Some("w1:p2")));
+        grid.focused = true;
+        assert!(!grid.release_focus(Some("Agent Grid".into()), Some("w1:p2")));
+        assert!(!grid.release_focus(Some(title.into()), Some("w1:p1")));
+        assert!(grid.focused);
+        assert!(grid.release_focus(Some(title.into()), Some("w1:p2")));
+        assert!(!grid.focused);
+        grid.focused = true;
+        assert!(!grid.release_focus(Some(title.into()), Some("w1:p2")));
+        assert!(grid.focused);
+        assert!(grid.release_focus(Some("herdr-grid-focus:2:w1:p2".into()), Some("w1:p2")));
+        assert!(!grid.focused);
+    }
 
     fn configured_shell() -> ClientShellConfig {
         let mut config = ClientShellConfig::from_config(&crate::config::Config::default());

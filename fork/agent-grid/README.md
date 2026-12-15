@@ -5,7 +5,7 @@
 This copy is maintained in Hurdur, based on Jeff Arese’s Agent Grid at commit `343fa026a60b62a042ef1476f495a97a58ab52f5`. From the Hurdur repo root, run `sh fork/agent-grid/install.sh --hurdur` to build the fork Grid and configure its pin and feeds. See the [fork setup guide](../README.md) for credentials and the optional appearance preset.
 
 In Hurdur, press Cmd+G to show or hide the pinned Grid. Set `toggle_key` in `agent-grid.toml` beside Hurdur’s `config.toml` to use a different shortcut.
-The pinned Grid ignores quit keys. Escape still backs out of details, filters, and subagent cards.
+Click an agent card, press Enter on it, or use its number to send keyboard input to that terminal. The pinned Grid stays visible and ignores quit keys. Escape backs out of details, filters, and subagent cards.
 Set `side = "left"` in the same file and reattach to move the Grid to the left. Use `side = "right"` for the default placement.
 
 <p align="center">
@@ -104,7 +104,7 @@ on terminals without color support.
 | --- | --- |
 | Arrows or `h/j/k/l` | Select a card |
 | Tab / Shift+Tab | Next / previous agent |
-| Enter or click card | Focus the agent and close the panel |
+| Enter or click card | Focus the agent's terminal |
 | `z` | Expand or collapse details |
 | `s` | Show the selected agent's subagents as cards, or go back |
 | `a` | In subagent cards: this agent's subagents or all agents' |

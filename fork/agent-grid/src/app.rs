@@ -15,7 +15,9 @@ use crossterm::{
         KeyModifiers, MouseButton, MouseEventKind,
     },
     execute,
-    terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
+    terminal::{
+        EnterAlternateScreen, LeaveAlternateScreen, SetTitle, disable_raw_mode, enable_raw_mode,
+    },
 };
 use ratatui::{
     Terminal,
@@ -374,6 +376,7 @@ pub fn run(
     let mut previous_tick = u64::MAX;
     let trace = std::env::var_os("HERDR_AGENT_GRID_TRACE").is_some();
     let mut input = 0u64;
+    let mut focus_serial = 0u64;
     let mut recent: Option<(Vec<Completion>, usize)> = None;
     let mut link_cards = CardView::default();
     loop {
@@ -589,8 +592,17 @@ pub fn run(
             }
             Action::Focus => {
                 if let Some(c) = &client {
-                    match c.focus(parent_pane(&view.selected)) {
+                    let pane = parent_pane(&view.selected);
+                    match c.focus(pane) {
                         Ok(()) if !stay => break,
+                        Ok(()) if view.pinned => {
+                            focus_serial += 1;
+                            execute!(
+                                io::stdout(),
+                                SetTitle(format!("herdr-grid-focus:{focus_serial}:{pane}"))
+                            )
+                            .map_err(|e| e.to_string())?;
+                        }
                         Ok(()) => {}
                         Err(e) => view.message = crate::model::clean(&e),
                     }

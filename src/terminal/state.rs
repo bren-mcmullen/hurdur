@@ -13,6 +13,9 @@ use crate::terminal::TerminalId;
 #[path = "metadata.rs"]
 mod metadata;
 pub use metadata::{AgentMetadata, AgentMetadataReport, EffectivePresentation};
+#[cfg(test)]
+#[path = "state_claude_program_status_tests.rs"]
+mod claude_program_status_tests;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HookAuthority {
@@ -415,6 +418,9 @@ impl TerminalState {
         status: Option<ProgramStatus>,
         observed_at: Instant,
     ) -> Option<TerminalStateMutation> {
+        // Claude reports working while its background tasks run, after the
+        // turn has ended. Its screen shows whether it waits for input.
+        let status = status.filter(|status| status.agent != Some(Agent::Claude));
         if self
             .program_status_observed_at
             .is_some_and(|last| last > observed_at)

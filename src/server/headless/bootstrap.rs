@@ -193,6 +193,9 @@ fn run_handoff_import_server(socket_path: &Path, token: &str) -> io::Result<()> 
         server
             .host_shutdown_intent
             .set(received.manifest.host_shutdown_intent);
+        server.app.restore_public_pane_id_aliases(std::mem::take(
+            &mut received.manifest.public_pane_id_aliases,
+        ));
         crate::server::handoff::report_ready(&mut received.stream)?;
         crate::server::handoff::wait_committed(&mut received.stream)?;
         server.app.assume_handoff_ownership();

@@ -51,6 +51,9 @@ pub(crate) struct HandoffManifest {
     /// committed. Absent from manifests written before this field existed.
     #[serde(default)]
     pub host_shutdown_intent: Option<crate::platform::HostShutdownIntent>,
+    /// Old public ids of moved panes, with the raw id each now names.
+    #[serde(default)]
+    pub public_pane_id_aliases: Vec<(String, u32)>,
 }
 
 #[cfg(unix)]
@@ -323,6 +326,7 @@ pub(crate) fn manifest_for(
         panes,
         api_window_title,
         host_shutdown_intent,
+        public_pane_id_aliases: Vec::new(),
     }
 }
 

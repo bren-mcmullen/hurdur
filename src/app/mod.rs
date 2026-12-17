@@ -18,6 +18,8 @@ pub(crate) use api_helpers::limit_snapshot_lines;
 mod creation;
 mod custom_commands;
 mod git_refresh;
+#[cfg(unix)]
+mod handoff_pane_aliases;
 mod ids;
 mod popup;
 mod runtime;

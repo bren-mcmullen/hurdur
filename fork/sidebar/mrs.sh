@@ -217,8 +217,11 @@ if snapshot=$("${HERDR_BIN_PATH:-herdr}" api snapshot 2>/dev/null); then
         .workspace[$tab.workspace_id] += 1
         | .tab[$tab.tab_id] = .workspace[$tab.workspace_id]) | .tab) as $positions
     | [$session.agents[]? as $agent
-        | ("mr", "pr") as $kind
-        | ($agent.tokens | link($kind)) as $url
+        | ($agent.tokens // {}) as $tokens
+        | ("mr", "pr", ($tokens | keys_unsorted[]
+            | select(test("^grid_mrs_[0-9a-f]{20}_0$"))
+            | ltrimstr("grid_") | rtrimstr("_0"))) as $kind
+        | ($tokens | link($kind)) as $url
         | select($url != "" and $agent.pane_id != null)
         | {url: $url, pane: $agent.pane_id, number: $positions[$agent.tab_id]}]
     | group_by(.url)

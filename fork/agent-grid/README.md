@@ -138,13 +138,17 @@ can be linked explicitly:
 ```sh
 bin/herdr-agent-grid review link <lead-pane> <reviewer-pane>
 bin/herdr-agent-grid review ready <lead-pane> <reviewer-pane>
-bin/herdr-agent-grid link set mr <https-url> [pane]
+bin/herdr-agent-grid link add mr <https-url> [pane]
+bin/herdr-agent-grid link remove mr <https-url> [pane]
 ```
 
 Mark a review ready after its report reaches the lead. The ready marker stays
 on the lead when the reviewer closes. Press `x` on that card after reading it,
 or run `bin/herdr-agent-grid review clear <lead-pane>`. Links use `pr`, `mr`,
-or `site`. Omit the pane ID to link the current agent.
+or `site`. Omit the pane ID to link the current agent. MR attachments use exact
+URLs. Each linked MR gets a session number when just one live pane claims it.
+Existing links set with `link set mr` still work and take priority for the
+`m` key in details.
 
 ### Hurdur sidebar cards
 

@@ -3,6 +3,7 @@ use crate::{
     model::{Agent, agents_from},
 };
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
 const REVIEW_LEAD: &str = "grid_review_lead";
@@ -15,23 +16,40 @@ pub const LINKS: [(&str, char, &str); 3] = [
 ];
 const LINK_CHUNKS: usize = 3;
 const CHUNK_SIZE: usize = 80;
+const LINK_USAGE: &str = "Usage: link set <pr|mr|site> <url> [pane], link clear <pr|mr|site> [pane], or link add|remove mr <url> [pane]";
 
 fn link_key(kind: &str, index: usize) -> String {
     format!("grid_{kind}_{index}")
 }
 
 pub fn links(tokens: &Value) -> [Option<String>; 3] {
-    LINKS.map(|(kind, _, _)| {
-        let first = tokens[link_key(kind, 0)].as_str()?;
-        let mut url = first.to_owned();
-        for i in 1..LINK_CHUNKS {
-            let Some(part) = tokens[link_key(kind, i)].as_str() else {
-                break;
-            };
-            url.push_str(part);
-        }
-        valid_url(&url).then_some(url)
-    })
+    let mut links = LINKS.map(|(kind, _, _)| link(tokens, kind));
+    if links[1].is_none() {
+        links[1] = tokens.as_object().and_then(|entries| {
+            entries.keys().find_map(|key| {
+                let kind = key.strip_prefix("grid_")?.strip_suffix("_0")?;
+                let id = kind.strip_prefix("mrs_")?;
+                (id.len() == 20
+                    && id
+                        .bytes()
+                        .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
+                .then(|| link(tokens, kind))
+                .flatten()
+            })
+        });
+    }
+    links
+}
+
+fn link(tokens: &Value, kind: &str) -> Option<String> {
+    let mut url = tokens[link_key(kind, 0)].as_str()?.to_owned();
+    for i in 1..LINK_CHUNKS {
+        let Some(part) = tokens[link_key(kind, i)].as_str() else {
+            break;
+        };
+        url.push_str(part);
+    }
+    valid_url(&url).then_some(url)
 }
 
 pub(crate) fn valid_url(url: &str) -> bool {
@@ -127,31 +145,57 @@ pub fn clear_review(client: &Client, pane: &str) -> Result<()> {
 
 pub fn related(client: &Client, args: &[String]) -> Result<()> {
     let [verb, kind, target @ ..] = args else {
-        return Err(
-            "Usage: link set <pr|mr|site> <url> [pane], or link clear <pr|mr|site> [pane]".into(),
-        );
+        return Err(LINK_USAGE.into());
     };
     if !LINKS.iter().any(|(key, _, _)| *key == kind) {
         return Err("Choose pr, mr, or site".into());
     }
+    let multiple = matches!(verb.as_str(), "add" | "remove");
+    if multiple && kind != "mr" {
+        return Err("Use link add or remove for MRs".into());
+    }
     let (url, pane) = match (verb.as_str(), target) {
-        ("set", [url]) => (Some(url.as_str()), None),
-        ("set", [url, pane]) => (Some(url.as_str()), Some(pane.as_str())),
+        ("set" | "add" | "remove", [url]) => (Some(url.as_str()), None),
+        ("set" | "add" | "remove", [url, pane]) => (Some(url.as_str()), Some(pane.as_str())),
         ("clear", []) => (None, None),
         ("clear", [pane]) => (None, Some(pane.as_str())),
-        _ => {
-            return Err(
-                "Usage: link set <pr|mr|site> <url> [pane], or link clear <pr|mr|site> [pane]"
-                    .into(),
-            );
-        }
+        _ => return Err(LINK_USAGE.into()),
     };
     let pane = pane
         .map(str::to_owned)
         .or_else(|| std::env::var("HERDR_PANE_ID").ok())
         .ok_or("Specify the agent pane")?;
-    let tokens = link_tokens(kind, url)?;
+    let tokens = if let Some(url) = url.filter(|_| multiple) {
+        let remove = verb == "remove";
+        let mut updates = mr_link_tokens(url, remove)?;
+        if remove {
+            let snapshot = client.snapshot()?;
+            if snapshot["agents"].as_array().is_some_and(|agents| {
+                agents.iter().any(|agent| {
+                    agent["pane_id"].as_str() == Some(pane.as_str())
+                        && link(&agent["tokens"], "mr").as_deref() == Some(url)
+                })
+            }) {
+                updates.extend(link_tokens("mr", None)?);
+            }
+        }
+        updates
+    } else {
+        link_tokens(kind, url)?
+    };
     client.report_tokens(&pane, &tokens)
+}
+
+fn mr_link_tokens(url: &str, remove: bool) -> Result<Vec<(String, Option<String>)>> {
+    // URL-derived keys let independent MRs be updated without rewriting a pane's links.
+    let digest = format!("{:x}", Sha256::digest(url.as_bytes()));
+    let mut tokens = link_tokens(&format!("mrs_{}", &digest[..20]), Some(url))?;
+    if remove {
+        for (_, value) in &mut tokens {
+            *value = None;
+        }
+    }
+    Ok(tokens)
 }
 
 fn link_tokens(kind: &str, url: Option<&str>) -> Result<Vec<(String, Option<String>)>> {
@@ -214,5 +258,34 @@ mod tests {
         }
         assert_eq!(links(&tokens)[1].as_deref(), Some("https://gitlab.com/new"));
         assert!(link_tokens("mr", Some("file:///etc/hosts")).is_err());
+    }
+
+    #[test]
+    fn mr_edits_leave_siblings_and_legacy_link_tokens_intact() {
+        let one = "https://gitlab.com/first/-/merge_requests/1";
+        let two = format!("https://gitlab.com/{}/-/merge_requests/2", "x".repeat(140));
+        let legacy = "https://gitlab.com/legacy/-/merge_requests/3";
+        let pr = "https://github.com/org/project/pull/4";
+        let site = "https://example.com/site";
+        let mut tokens = json!({});
+        let mut apply = |updates: Vec<(String, Option<String>)>| {
+            for (key, value) in updates {
+                assert!(key.len() <= 32);
+                tokens[key] = json!(value);
+            }
+            links(&tokens)
+        };
+        apply(link_tokens("pr", Some(pr)).unwrap());
+        apply(link_tokens("site", Some(site)).unwrap());
+        apply(link_tokens("mr", Some(legacy)).unwrap());
+        apply(mr_link_tokens(one, false).unwrap());
+        let links = apply(mr_link_tokens(&two, false).unwrap());
+        assert_eq!(
+            links,
+            [Some(pr.into()), Some(legacy.into()), Some(site.into())]
+        );
+        apply(mr_link_tokens(one, true).unwrap());
+        let links = apply(link_tokens("mr", None).unwrap());
+        assert_eq!(links, [Some(pr.into()), Some(two), Some(site.into())]);
     }
 }

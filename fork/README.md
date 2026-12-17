@@ -12,7 +12,7 @@ Use the Hurdur fork as your `herdr` executable. The setup builds the fork Grid w
 
 | Feed | What it needs |
 | --- | --- |
-| MRs | Your existing `glab` login supplies your recent GitLab MRs. An authenticated `gh` adds GitHub PRs. For a session-number prefix, link a URL to one live pane with `fork/agent-grid/bin/herdr-agent-grid link set mr <URL> <pane>` (use `pr` for GitHub). |
+| MRs | Your existing `glab` login supplies your recent GitLab MRs. An authenticated `gh` adds GitHub PRs. Use `fork/agent-grid/bin/herdr-agent-grid link add mr <URL> <pane>` for each MR on a live pane. Use `link remove mr <URL> <pane>` to unlink one. Use `link set pr` for GitHub PRs. |
 | Artifacts | Recent Claude Code transcripts in `~/.claude/projects` or Codex Sites in `~/.codex/sessions` and `~/.codex/archived_sessions`. Either source works on its own. Overrides are `CLAUDE_PROJECTS_DIR` and `CODEX_HOME`. The reader uses `shasum`. |
 | Shortcut | Python 3 and `SHORTCUT_API_TOKEN` in the environment that starts the Hurdur client. The feed shows the token owner's In Progress cards. With the token unset, the feed stays hidden. |
 
